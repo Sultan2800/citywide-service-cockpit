@@ -407,7 +407,7 @@ tr.sel.active td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 .srcs { margin: 0; padding-left: 18px; } .srcs li { margin: 7px 0; color: var(--ink-2); font-size: 13px; }
 .facts { margin: 8px 0; padding-left: 18px; }
 .facts li { margin-bottom: 6px; }
-.nowrap { white-space: nowrap; }
+.nowrap, .rid { white-space: nowrap; }
 #view [id] { scroll-margin-top: calc(var(--stick) + 8px); }
 
 /* Park and Ride exercise: each decision sits beside its consequence */

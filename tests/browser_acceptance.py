@@ -1,6 +1,8 @@
 """Run local browser regressions with python tests/browser_acceptance.py -v.
 
 Requires Playwright for Python and either installed Chrome or Playwright Chromium.
+Set COCKPIT_BROWSER=firefox or COCKPIT_BROWSER=webkit to run the same suite in
+Playwright Firefox or WebKit (installed with python -m playwright install).
 The fixture supplies the AI endpoint and responses. Every non-loopback request
 is intercepted, including unexpected requests.
 """
@@ -21,6 +23,21 @@ from playwright.sync_api import Error, expect, sync_playwright
 
 ROOT = Path(__file__).resolve().parents[1]
 FIXTURE_PATH = "/__fixture"
+# Lists visible record identifiers (PRB-0142, CHG-24817 ...) whose characters sit on more than one line.
+SPLIT_IDS = r"""() => {
+  const walk = document.createTreeWalker(document.getElementById("view"), NodeFilter.SHOW_TEXT);
+  const split = [];
+  for (let text = walk.nextNode(); text; text = walk.nextNode()) {
+    for (const m of text.data.matchAll(/\b[A-Z]{2,5}-\d{2,6}\b/g)) {
+      const range = document.createRange();
+      range.setStart(text, m.index);
+      range.setEnd(text, m.index + m[0].length);
+      const lines = new Set([...range.getClientRects()].filter(r => r.width).map(r => Math.round(r.top)));
+      if (lines.size > 1) split.push(m[0]);
+    }
+  }
+  return split;
+}"""
 
 
 class QuietHandler(SimpleHTTPRequestHandler):
@@ -44,10 +61,17 @@ class CockpitAcceptance(unittest.TestCase):
         if shutil.which("node"):
             os.environ.setdefault("PLAYWRIGHT_NODEJS_PATH", shutil.which("node"))
         pw = resources.enter_context(sync_playwright())
-        try:
-            cls.browser = pw.chromium.launch(channel="chrome")
-        except Error:
-            cls.browser = pw.chromium.launch()
+        engine = os.environ.get("COCKPIT_BROWSER", "chromium").lower()
+        if engine not in ("chromium", "firefox", "webkit"):
+            raise ValueError("COCKPIT_BROWSER must be chromium, firefox or webkit")
+        cls.engine = engine
+        if engine == "chromium":
+            try:
+                cls.browser = pw.chromium.launch(channel="chrome")
+            except Error:
+                cls.browser = pw.chromium.launch()
+        else:
+            cls.browser = getattr(pw, engine).launch()
         resources.callback(cls.browser.close)
 
     def setUp(self):
@@ -215,6 +239,29 @@ class CockpitAcceptance(unittest.TestCase):
         self.assertNotIn("owner", reset_record)
         self.assertNotIn("problemId", reset_record)
         expect(self.page.locator("#msgs .bot").last).to_contain_text("promote CAND-07")
+
+    def test_record_ids_stay_on_one_line(self):
+        # At 360px these identifiers used to break after the hyphen, e.g. "(PRB-" / "0142)".
+        self.page.set_viewport_size({"width": 360, "height": 800})
+        for fragment in ("#overview", "#change", "#problem", "#model/c-trace"):
+            self.visit(fragment)
+            self.assertEqual(self.page.evaluate(SPLIT_IDS), [], fragment)
+        self.visit("#change")
+        expect(self.page.locator("#chg-detail")).to_contain_text("Touches CIs behind 14 repeat incidents (PRB-0142)")
+        self.visit("#incident")
+        forward = self.page.locator('[data-sim="next"]')
+        for _ in range(3):
+            forward.click()
+        expect(self.page.locator("#sim-bridge")).to_contain_text("PRB-0142")
+        self.assertEqual(self.page.evaluate(SPLIT_IDS), [], "incident diagnosis stage")
+        self.reply = {"text": "Ask the PRB-0142 owner and the CHG-24817 change authority before approving CHG-24822."}
+        self.visit("#copilot")
+        self.capture(self.page.locator("[data-sug]").first)
+        answer = self.page.locator("#msgs .bot").last
+        expect(answer.locator("p").first).to_have_text(self.reply["text"])
+        expect(answer.locator(".rid")).to_have_text(["PRB-0142", "CHG-24817", "CHG-24822"])
+        self.assertEqual(self.page.evaluate(SPLIT_IDS), [], "live copilot answer")
+        self.assertLessEqual(self.page.evaluate("document.documentElement.scrollWidth"), 360)
 
     def test_change_selection_and_window_controls(self):
         self.visit("#change")

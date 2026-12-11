@@ -60,16 +60,18 @@ From this directory:
 | Command | Result on 12 December 2026 |
 |---|---|
 | `node --test tests/` | 12 passed, 0 failed |
-| `python tests/browser_acceptance.py -v` | 14 tests, OK (Chromium) |
+| `python tests/browser_acceptance.py -v` | 15 tests, OK (Chromium) |
+| `COCKPIT_BROWSER=webkit python tests/browser_acceptance.py -v` | 15 tests, OK (Playwright WebKit 26.6) |
+| `COCKPIT_BROWSER=firefox python tests/browser_acceptance.py -v` | 15 tests, OK (Playwright Firefox 155) |
 
-The browser suite needs Python Playwright with Chrome or Playwright Chromium. It starts its own loopback server, supplies AI fixtures and intercepts every non-loopback request, so it needs no API key. Coverage includes stage-scoped incident drafts at 19:48, restoration and after rewinding; problem promotion and reset; AI health, inference, quota, malformed-output and connection states with zero inference requests in sample mode; the metric definitions; the public context; the full mobility recovery path; all eight tour stations at 390 px and 1440 px; and the change freeze, shared-dependency conflict, exempt ERP change and cross-supplier service request.
+The browser suite needs Python Playwright with Chrome or Playwright Chromium. Set `COCKPIT_BROWSER` to `firefox` or `webkit` to run the same suite in another Playwright engine (in PowerShell: `$env:COCKPIT_BROWSER='webkit'`). It starts its own loopback server, supplies AI fixtures and intercepts every non-loopback request, so it needs no API key. Coverage includes stage-scoped incident drafts at 19:48, restoration and after rewinding; problem promotion and reset; AI health, inference, quota, malformed-output and connection states with zero inference requests in sample mode; the metric definitions; the public context; the full mobility recovery path; all eight tour stations at 390 px and 1440 px; record identifiers such as PRB-0142 kept on one line at 360 px; and the change freeze, shared-dependency conflict, exempt ERP change and cross-supplier service request.
 
 ## Files
 
 | Files | Responsibility |
 |---|---|
 | `index.html`, `assets/css/styles.css` | Application shell, responsive modules and guided-tour presentation |
-| `assets/js/app.js` | Routes, tour stations, evidence navigation and focus |
+| `assets/js/app.js` | Routes, tour stations, evidence navigation, focus and unbroken record identifiers |
 | `assets/js/data.js` | Dated synthetic snapshot, session state, metric definitions, CAPA arithmetic, change windows and desk records |
 | `assets/js/views.js` | The eight modules |
 | `assets/js/mobility.js` | Park and Ride exercise |
@@ -79,7 +81,7 @@ The browser suite needs Python Playwright with Chrome or Playwright Chromium. It
 
 ## Limits
 
-Production ServiceNow, CMDB, Performance Analytics, command-centre, transit, ticketing, venue and supplier integrations are reference designs, not connections. Live model wording varies by request. Testing covers Chromium; Safari, Firefox, physical devices and assistive technologies have not been tested.
+Production ServiceNow, CMDB, Performance Analytics, command-centre, transit, ticketing, venue and supplier integrations are reference designs, not connections. Live model wording varies by request. Testing covers Chromium, Firefox and Playwright WebKit, the engine behind Safari, run on Windows. Safari itself, physical devices and assistive technologies have not been tested.
 
 ## AI proxy (optional)
 

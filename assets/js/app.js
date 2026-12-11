@@ -41,6 +41,38 @@ nav.innerHTML = GROUPS.map(([group, keys]) => `<p class="ngroup">${group}</p>` +
   + '<div class="ndev"><span class="dav" aria-hidden="true">SA</span><div><div class="dname">Eng. Sultan Albuqami</div><div class="drole">Designer &amp; developer</div><a href="mailto:sultan_mutep@hotmail.com">sultan_mutep@hotmail.com</a><a href="tel:+966553112800" dir="ltr">055 311 2800</a></div></div>'
   + '<div class="nfoot"><span class="dot" aria-hidden="true"></span>Synthetic operating data<br>for illustration only</div>';
 const main = document.getElementById("view");
+
+// Record identifiers such as PRB-0142 or CHG-24817 break after the hyphen on narrow
+// screens. Every view, re-render and AI answer lands in #view, so one observer keeps
+// each identifier on one line wherever it appears. Text content is unchanged.
+const RECORD_ID = /\b[A-Z]{2,5}-\d{2,6}\b/g;
+function keepIdsTogether(node) {
+  const texts = [];
+  if (node.nodeType === Node.TEXT_NODE) texts.push(node);
+  else if (node.nodeType === Node.ELEMENT_NODE) {
+    const walk = document.createTreeWalker(node, NodeFilter.SHOW_TEXT);
+    for (let t = walk.nextNode(); t; t = walk.nextNode()) texts.push(t);
+  }
+  for (const text of texts) {
+    const matches = [...text.data.matchAll(RECORD_ID)];
+    if (!matches.length || !text.parentElement || text.parentElement.closest("svg, select, textarea, .rid")) continue;
+    const parts = document.createDocumentFragment();
+    let last = 0;
+    for (const m of matches) {
+      if (m.index > last) parts.append(text.data.slice(last, m.index));
+      const id = document.createElement("span");
+      id.className = "rid";
+      id.textContent = m[0];
+      parts.append(id);
+      last = m.index + m[0].length;
+    }
+    if (last < text.data.length) parts.append(text.data.slice(last));
+    text.replaceWith(parts);
+  }
+}
+new MutationObserver(records => records.forEach(r => r.addedNodes.forEach(keepIdsTogether)))
+  .observe(main, { childList: true, subtree: true });
+
 const tourEl = document.getElementById("tour");
 const tourBtn = document.getElementById("tourBtn");
 let tourIdx = -1;
