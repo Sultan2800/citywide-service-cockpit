@@ -62,6 +62,14 @@ function render({ focus = false } = {}) {
     const v = route.view();
     main.innerHTML = v.html;
     cleanup = v.mount(main);
+    // Stacked tables change display on phones; explicit roles keep their table semantics.
+    main.querySelectorAll("table.stack:not([role])").forEach(t => {
+      t.setAttribute("role", "table");
+      t.querySelectorAll("tr").forEach(r => r.setAttribute("role", "row"));
+      t.querySelectorAll("thead th").forEach(c => c.setAttribute("role", "columnheader"));
+      t.querySelectorAll("tbody th").forEach(c => c.setAttribute("role", "rowheader"));
+      t.querySelectorAll("td").forEach(c => c.setAttribute("role", "cell"));
+    });
     stopCharts = watchCharts(main);
     currentRoute = key;
     nav.querySelectorAll("a").forEach(a => a.setAttribute("aria-current", a.dataset.r === key ? "page" : "false"));

@@ -139,22 +139,36 @@ export function overview() {
   `;
   return { html, mount(root) {
     D.KPIS.forEach(k => sparkline(root.querySelector(`[data-spark="${k.id}"]`), k.trend, { color: k.good ? "var(--s1)" : "var(--serious)" }));
-    root.querySelector("#health-scope").addEventListener("change", e => {
-      const filtered = healthGrid(Number(e.target.value));
+    const scope = root.querySelector("#health-scope");
+    const applyScope = () => {
+      const filtered = healthGrid(Number(scope.value));
       root.querySelector("#health-grid").innerHTML = filtered.groups || '<p class="muted">No services match this status.</p>';
       root.querySelector("#health-count").textContent = `${filtered.count} ${filtered.count === 1 ? "service" : "services"}`;
-    });
+    };
+    scope.addEventListener("change", applyScope);
+    // Phones open on the exceptions; "All services" stays one tap away.
+    if (matchMedia("(max-width: 640px)").matches) { scope.value = "1"; applyScope(); }
     bindAI(root);
   } };
 }
 
 // =============== SERVICE PERFORMANCE ===============
 export function performance() {
+  const mspStatus = m => ({
+    slaS: m.sla >= 95 ? "good" : m.sla >= 93 ? "warning" : "serious",
+    olaS: m.ola >= 92 ? "good" : m.ola >= 88 ? "warning" : "serious",
+    ppS: m.pingpong <= 1.5 ? "good" : m.pingpong <= 2 ? "warning" : "serious",
+    xS: m.xla >= 75 ? "good" : m.xla >= 65 ? "warning" : "serious",
+  });
+  // Phone layout: one card per provider instead of a 12-column table.
+  const mspCards = D.MSPS.map(m => {
+    const { slaS, olaS, ppS, xS } = mspStatus(m);
+    const metric = (label, value, s) => `<div><dt>${label}</dt><dd>${value}${s ? pill(s, "") : ""}</dd></div>`;
+    return `<li class="mspcard"><b>${m.name}</b><span class="muted small">${m.scope}</span>
+      <dl>${metric("SLA", m.sla + "%", slaS)}${metric("OLA", m.ola + "%", olaS)}${metric("XLA", m.xla, xS)}${metric("Ping-pong", m.pingpong, ppS)}${metric("Breaches", m.breaches)}${metric("P2 MTTR", m.mttr + " h")}</dl></li>`;
+  }).join("");
   const rows = D.MSPS.map(m => {
-    const slaS = m.sla >= 95 ? "good" : m.sla >= 93 ? "warning" : "serious";
-    const olaS = m.ola >= 92 ? "good" : m.ola >= 88 ? "warning" : "serious";
-    const ppS = m.pingpong <= 1.5 ? "good" : m.pingpong <= 2 ? "warning" : "serious";
-    const xS = m.xla >= 75 ? "good" : m.xla >= 65 ? "warning" : "serious";
+    const { slaS, olaS, ppS, xS } = mspStatus(m);
     return `<tr><td><b>${m.name}</b><div class="muted small">${m.scope}</div></td>
       <td class="num">${m.sla}%</td><td>${pill(slaS, "")}</td>
       <td class="num">${m.ola}%</td><td>${pill(olaS, "")}</td>
@@ -182,7 +196,7 @@ export function performance() {
         { v: count(hot.length, "ticket"), t: "at 70% or higher breach risk in the next 24 hours", href: "#performance/c-risk" },
       ])}
     ${card("c-msp", "MSP scorecard: last 30 days", "Thresholds are illustrative. Ping-pong index = average cross-provider reassignments per resolved incident.",
-      `<div class="tblscroll"><table class="tbl score"><thead><tr><th>Provider</th><th colspan="2">SLA</th><th colspan="2">OLA</th><th>Breaches</th><th colspan="2">Ping-pong</th><th>P2 MTTR</th><th colspan="2">XLA</th><th>SLA, 12 wk</th></tr></thead><tbody>${rows}</tbody></table></div>`)}
+      `<ul class="mspcards only-mobile">${mspCards}</ul><div class="tblscroll only-desk"><table class="tbl score"><thead><tr><th>Provider</th><th colspan="2">SLA</th><th colspan="2">OLA</th><th>Breaches</th><th colspan="2">Ping-pong</th><th>P2 MTTR</th><th colspan="2">XLA</th><th>SLA, 12 wk</th></tr></thead><tbody>${rows}</tbody></table></div>`)}
     <div class="cols-2">
       ${card("c-melon", "Watermelon detector", "Each business service: the suppliers' SLA versus the end-to-end experience", `<div class="viz" id="v-melon"></div><div class="tblwrap" hidden></div>`, { table: true })}
       ${card("c-hand", "Where tickets bounce", "Cross-provider reassignments, last 30 days (row = from, column = to)", `<div class="viz" id="v-hand"></div><div class="tblwrap" hidden></div><p class="callout">Delta ↔ Alpha accounts for <b>79</b> handoffs. Review the joint OLA, queue capacity and assignment history with both leads.</p>`, { table: true })}
@@ -197,7 +211,7 @@ export function performance() {
     ${card("c-sla-def", "SLA & OLA measurement", "Approve clocks and exclusions with service owners before reporting by vertical and MSP", tableHTML(["Measure", "Definition and clock", "Owner and source"], D.SERVICE_LEVELS))}`;
   const tables = {
     "c-melon": () => tableHTML(["Service", "Supplier SLA", "Experience (XLA)", "Watermelon?"], D.WATERMELON.map(w => [w.service, w.sla + "%", w.xla, w.sla >= 95 && w.xla < 65 ? "Yes" : "No"])),
-    "c-hand": () => tableHTML(["From \\ To", ...D.HANDOFFS.order.map(o => D.HANDOFFS.short[o])], D.HANDOFFS.m.map((r, i) => [D.HANDOFFS.short[D.HANDOFFS.order[i]], ...r.map((v, j) => i === j ? "-" : v)])),
+    "c-hand": () => tableHTML(["From \\ To", ...D.HANDOFFS.order.map(o => D.HANDOFFS.short[o])], D.HANDOFFS.m.map((r, i) => [D.HANDOFFS.short[D.HANDOFFS.order[i]], ...r.map((v, j) => i === j ? "-" : v)]), { stack: false }),
     "c-slatrend": () => tableHTML(["Week", "SLA attainment"], D.WEEKS.map((w, i) => [w, D.KPIS[1].trend[i] + "%"])),
   };
   return { html, mount(root) {
@@ -235,7 +249,7 @@ export function incident() {
       <div class="simcol">
         <div class="card simmain"><div id="sim-now"></div></div>
         <div class="card" id="c-exec"><header class="chead"><div><h2>Executive update</h2><p class="sub">Reference updates for city leadership · 15-minute cadence with milestone updates</p></div></header><div id="sim-update"></div></div>
-        <div class="card"><header class="chead"><div><h2>Command roles</h2><p class="sub">Command is separate from fixing. The IC does not debug.</p></div></header><div id="sim-roles" class="roles"></div>
+        <div class="card simroles"><header class="chead"><div><h2>Command roles</h2><p class="sub">Command is separate from fixing. The IC does not debug.</p></div></header><div id="sim-roles" class="roles"></div>
           <header class="chead"><div><h2>Decision & action log</h2></div></header><ul id="sim-log" class="log"></ul></div>
       </div>
       <div class="simcol">
@@ -345,10 +359,11 @@ const band = r => r >= 70 ? ["critical", "High"] : r >= 40 ? ["warning", "Medium
 export function change() {
   const list = D.CHANGES.map((c, k) => {
     const [s, b] = band(c.risk);
-    return `<tr class="sel"><td class="chgcell"><button class="ghost small mono" data-chg="${k}" aria-controls="chg-detail" aria-pressed="false">${c.id}</button><b>${c.title}</b><div class="muted small">${c.msp} · ${c.type}</div></td><td>${c.when}</td>
-      <td><div class="riskcell"><div class="rbar sm"><div class="rfill ${s}" style="width:${c.risk}%"></div></div><span class="num">${c.risk}</span>${pill(s, b)}</div></td>
-      <td><b>${c.verdict}</b></td></tr>`;
+    return `<tr class="sel"><td class="chgcell"><button class="ghost small mono" data-chg="${k}" aria-controls="chg-detail" aria-pressed="false">${c.id}</button><b>${c.title}</b><div class="muted small">${c.msp} · ${c.type}</div></td><td data-label="Window (AST)">${c.when}</td>
+      <td class="full risk" data-label="Risk (0-100)"><div class="riskcell"><div class="rbar sm"><div class="rfill ${s}" style="width:${c.risk}%"></div></div><span class="num">${c.risk}</span>${pill(s, b)}</div></td>
+      <td data-label="Recommend"><b>${c.verdict}</b></td></tr>`;
   }).join("");
+  const chip = (c, long) => { const [s, b] = band(c.risk); return `<button class="chip ${s}" data-chg="${D.CHANGES.indexOf(c)}" aria-controls="chg-detail" aria-pressed="false" aria-label="${c.id}: ${c.title} (risk ${c.risk}, ${b})">${long ? `${c.id} · ${b} risk` : `${c.id.replace("CHG-", "")} · ${b[0]}`}</button>`; };
   // calendar: Mon 07 Dec → Sun 03 Jan
   const start = new Date("2026-12-07T00:00:00"), days = [];
   for (let k = 0; k < 28; k++) { const d = new Date(start); d.setDate(start.getDate() + k); days.push(d); }
@@ -356,9 +371,17 @@ export function change() {
   const cal = days.map(d => {
     const id = iso(d);
     const { event: nye, peak } = D.calendarFlags(id);
-    const chs = D.CHANGES.filter(c => c.date === id).map(c => { const [s, b] = band(c.risk); return `<button class="chip ${s}" data-chg="${D.CHANGES.indexOf(c)}" aria-controls="chg-detail" aria-pressed="false" aria-label="${c.id}: ${c.title} (risk ${c.risk}, ${b})">${c.id.replace("CHG-", "")} · ${b[0]}</button>`; }).join("");
+    const chs = D.CHANGES.filter(c => c.date === id).map(c => chip(c)).join("");
     return `<div class="day ${nye ? "frz" : ""} ${peak ? "peak" : ""} ${id === D.SNAPSHOT_DATE ? "today" : ""}"><div class="dnum">${d.getDate()} ${d.toLocaleString("en", { month: "short" })}</div>
       ${nye ? '<div class="flab">NYE freeze</div>' : peak ? '<div class="flab">Peak 16-24</div>' : ""}${chs}</div>`;
+  }).join("");
+  // Phone layout: an agenda of the days that carry a change, a freeze or the snapshot date.
+  const agenda = days.map(d => {
+    const id = iso(d), { event: nye, peak } = D.calendarFlags(id), items = D.CHANGES.filter(c => c.date === id);
+    if (!items.length && !nye && id !== D.SNAPSHOT_DATE) return "";
+    const flags = [id === D.SNAPSHOT_DATE && "Snapshot date", nye ? "New Year event freeze" : peak && "Peak freeze 16:00–24:00"].filter(Boolean).join(" · ");
+    return `<li class="aday ${nye ? "frz" : ""} ${id === D.SNAPSHOT_DATE ? "today" : ""}"><div class="adate"><b>${d.toLocaleString("en", { weekday: "short" })} ${d.getDate()} ${d.toLocaleString("en", { month: "short" })}</b>${flags ? `<span>${flags}</span>` : ""}</div>
+      ${items.length ? `<div class="achips">${items.map(c => chip(c, true)).join("")}</div>` : ""}</li>`;
   }).join("");
   const windows = D.CHANGES.map(c => D.changeWindow(c));
   const deferrals = D.CHANGES.filter(c => c.verdict === "Defer");
@@ -372,11 +395,11 @@ export function change() {
         { v: `${D.CHANGE_TREND.success.at(-1)}%`, t: `change success this week against the 97% target, down from ${D.CHANGE_TREND.success[0]}%`, href: "#change/c-csr" },
       ])}
     <div class="cols-2 wide-left">
-      ${card("c-chg", "Upcoming changes", "Select a change to review the sample risk score, computed window checks and readiness evidence", `<div class="tblscroll" tabindex="0" role="region" aria-label="Upcoming changes table"><table class="tbl chg"><thead><tr><th>Change</th><th>Window (AST)</th><th>Risk (0-100)</th><th>Recommend</th></tr></thead><tbody>${list}</tbody></table></div>`)}
+      ${card("c-chg", "Upcoming changes", "Select a change to review the sample risk score, computed window checks and readiness evidence", `<div class="tblscroll" tabindex="0" role="region" aria-label="Upcoming changes table"><table class="tbl chg stack g2"><thead><tr><th>Change</th><th>Window (AST)</th><th>Risk (0-100)</th><th>Recommend</th></tr></thead><tbody>${list}</tbody></table></div>`)}
       <div class="card" id="chg-detail"></div>
     </div>
-    ${card("c-cal", "Change calendar & freeze windows", "Guest-path peak freeze Fri & Sat 16:00–24:00 AST · New Year event freeze 29 Dec to 01 Jan", `<div class="tblscroll" tabindex="0" role="region" aria-label="Change calendar"><div class="cal"><div class="dow">Mon</div><div class="dow">Tue</div><div class="dow">Wed</div><div class="dow">Thu</div><div class="dow">Fri</div><div class="dow">Sat</div><div class="dow">Sun</div>${cal}</div></div>
-      <p class="muted small">Select a change to see readiness (H = High, M = Medium, L = Low). The 11 Dec snapshot date is outlined.</p>`)}
+    ${card("c-cal", "Change calendar & freeze windows", "Guest-path peak freeze Fri & Sat 16:00–24:00 AST · New Year event freeze 29 Dec to 01 Jan", `<ol class="agenda only-mobile" aria-label="Change calendar by day">${agenda}</ol><div class="tblscroll only-desk" tabindex="0" role="region" aria-label="Change calendar"><div class="cal"><div class="dow">Mon</div><div class="dow">Tue</div><div class="dow">Wed</div><div class="dow">Thu</div><div class="dow">Fri</div><div class="dow">Sat</div><div class="dow">Sun</div>${cal}</div></div>
+      <p class="muted small only-desk">Select a change to see readiness (H = High, M = Medium, L = Low). The 11 Dec snapshot date is outlined.</p>`)}
     <div class="cols-2">
       ${card("c-csr", "Change success rate", "Weekly; target ≥ 97%", `<div class="viz" id="v-csr"></div><div class="tblwrap" hidden></div>`, { table: true })}
       ${card("c-cii", "Change-induced incidents", "Incidents caused by changes, per week", `<div class="viz" id="v-cii"></div><div class="tblwrap" hidden></div>`, { table: true })}
@@ -416,9 +439,11 @@ export function change() {
     };
     selectors.forEach(control => control.addEventListener("click", () => {
       show(Number(control.dataset.chg));
-      if (control.closest(".cal")) {
+      // From the calendar, or on single-column layouts where the detail sits below the list, move to the detail.
+      if (control.closest(".cal, .agenda") || matchMedia("(max-width: 980px)").matches) {
         detail.tabIndex = -1;
-        detail.focus();
+        detail.focus({ preventScroll: true });
+        detail.scrollIntoView({ block: "start" });
       }
     }));
     show(0);
@@ -447,7 +472,7 @@ export function problem() {
   }).join("");
   const capa = D.CAPAS.map(c => {
     const s = c.status === "Closed" ? "good" : c.status === "Overdue" ? "critical" : "warning";
-    return `<tr><td class="mono">${c.id}</td><td>${c.action}</td><td>${c.owner}</td><td>${c.due}</td><td class="num">${c.age} d</td><td>${pill(s, c.status)}</td><td class="small">${c.eff}</td></tr>`;
+    return `<tr><td class="mono">${c.id}</td><td class="lead">${c.action}</td><td data-label="Owner">${c.owner}</td><td data-label="Due">${c.due}</td><td class="num" data-label="Age">${c.age} d</td><td data-label="Status">${pill(s, c.status)}</td><td class="small" data-label="Effectiveness check">${c.eff}</td></tr>`;
   }).join("");
   const candidates = D.CLUSTERS.filter(c => !c.recordExists && !promotedProblems.has(c.id));
   const stages = [["cand", "Candidate", "Clustered by similarity; needs an owner", candidates.length],
@@ -473,7 +498,7 @@ export function problem() {
       <li><b>Evidence:</b> session drops reproduced at 300 seconds. The approved rollback stabilized sessions and Venue Ops accepted 50 consecutive successful scans.</li>
       <li><b>Actions:</b> add the OT change gate, fix gateway firmware and complete the CMDB path (CAPA-311, 312 and 313).</li>
       <li><b>Verify:</b> sample the next four weekly change reviews, validate gateway sessions through two peak periods, and reconcile the CI path with the service owner before closing.</li></ul>`)}
-    ${card("c-capa", "CAPA register", "Action age is measured from creation · closure requires verification evidence", `<div class="tblscroll" tabindex="0" role="region" aria-label="CAPA register"><table class="tbl"><thead><tr><th>ID</th><th>Action</th><th>Owner</th><th>Due</th><th>Age</th><th>Status</th><th>Effectiveness check</th></tr></thead><tbody>${capa}</tbody></table></div>`)}`;
+    ${card("c-capa", "CAPA register", "Action age is measured from creation · closure requires verification evidence", `<div class="tblscroll" tabindex="0" role="region" aria-label="CAPA register"><table class="tbl stack g2"><thead><tr><th>ID</th><th>Action</th><th>Owner</th><th>Due</th><th>Age</th><th>Status</th><th>Effectiveness check</th></tr></thead><tbody>${capa}</tbody></table></div>`)}`;
   const tables = {
     "c-rep": () => tableHTML(["Week", "Repeat incidents"], D.WEEKS.map((w, i) => [w, D.REPEAT_TREND[i]])),
     "c-aging": () => tableHTML(["Age", "Open CAPAs"], D.CAPA_AGING.map(a => [a.b, a.n])),
@@ -506,7 +531,7 @@ const IMPACT_PRIORITY = [[0, 0, 0], [1, 1, 2], [1, 2, 2], [2, 3, 3]];
 
 export function monitoring() {
   const k = D.SIGNAL_KPIS.map(s => `<div class="tile"><div class="tlabel">${s.label}</div><div class="tval">${s.value}</div><div class="tmeta">${pill(s.status, s.status === "good" ? "On target" : "Gap")}<span class="muted">Target ${s.target}</span></div></div>`).join("");
-  const pm = D.PRIORITY_MATRIX.map(p => `<tr><td><b>${p.p}</b></td><td>${p.impact}</td><td>${p.gov}</td></tr>`).join("");
+  const pm = D.PRIORITY_MATRIX.map(p => `<tr><td><b>${p.p}</b></td><td data-label="Impact">${p.impact}</td><td data-label="Governance">${p.gov}</td></tr>`).join("");
   const options = values => values.map((v, i) => `<option value="${i}">${v}</option>`).join("");
   const html = `
     ${head("Monitoring & escalation", "From signal to the right incident, classified by business impact",
@@ -525,7 +550,7 @@ export function monitoring() {
       </form><div class="callout" id="triage-result" role="status"></div>`)}
     <div class="cols-2">
       ${card("c-fun", "Signal funnel: last 30 days", "Log scale; each stage is a governance hand-off", `<div class="viz" id="v-fun"></div><div class="tblwrap" hidden></div>`, { table: true })}
-      ${card("c-pm", "Priority & activation matrix", "Calibrated to service tier, safety and the event calendar", `<div class="tblscroll"><table class="tbl"><thead><tr><th>Priority</th><th>Impact</th><th>Governance</th></tr></thead><tbody>${pm}</tbody></table></div>
+      ${card("c-pm", "Priority & activation matrix", "Calibrated to service tier, safety and the event calendar", `<div class="tblscroll"><table class="tbl stack"><thead><tr><th>Priority</th><th>Impact</th><th>Governance</th></tr></thead><tbody>${pm}</tbody></table></div>
         <p class="callout">Escalation rule: activate major incident governance when the criteria are met. <b>Do not wait for the SLA to breach.</b></p>`)}
     </div>`;
   const tables = { "c-fun": () => tableHTML(["Stage", "Count (30 d)", "Note"], D.FUNNEL.map(f => [f.stage, f.n.toLocaleString("en"), f.note])) };

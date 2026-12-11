@@ -189,6 +189,8 @@ export const watermelon = responsiveChart(function drawScatter(host, { points, x
     el("circle", { cx: xs(p.sla), cy: ys(p.xla), r: melon ? 7 : 5, fill: melon ? "var(--critical)" : "var(--s1)", stroke: "var(--surface)", "stroke-width": 2 }, g);
     if (f.w >= 460) {
       const t = el("text", { x: xs(p.sla) + p.dx, y: ys(p.xla) + p.dy, class: melon ? "dlabel strong" : "dlabel", "text-anchor": p.anchor }, svg); t.textContent = p.service;
+    } else if (melon) { // narrow screens: keep names on the services that matter, placed left of the point
+      const t = el("text", { x: xs(p.sla) - 10, y: ys(p.xla) + 4, class: "dlabel strong", "text-anchor": "end" }, svg); t.textContent = p.service;
     }
     const html = `<b>${p.service}</b><br>Supplier SLA: <b>${p.sla}%</b><br>Experience index: <b>${p.xla}</b>${melon ? "<br><span class='crit'>▲ Watermelon: green contract, red outcome</span>" : ""}`;
     g.addEventListener("mousemove", e => showTip(html, e.clientX, e.clientY));
@@ -221,7 +223,9 @@ export function heatmap(host, { order, short, m }) {
   });
 }
 
-// Table twin for any chart card.
-export function tableHTML(cols, rows) {
-  return `<div class="tblscroll"><table class="tbl"><thead><tr>${cols.map(c => `<th scope="col">${c}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((c, i) => i === 0 ? `<th scope="row">${c}</th>` : `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
+// Table twin for any chart card. Tables with 3+ columns stack into labelled cards on phones;
+// explicit roles keep table semantics when CSS changes their display.
+const attr = s => String(s).replace(/&/g, "&amp;").replace(/"/g, "&quot;").replace(/</g, "&lt;");
+export function tableHTML(cols, rows, { stack = cols.length >= 3 } = {}) {
+  return `<div class="tblscroll"><table class="tbl${stack ? " stack" : ""}" role="table"><thead><tr role="row">${cols.map(c => `<th scope="col" role="columnheader">${c}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr role="row">${r.map((c, i) => i === 0 ? `<th scope="row" role="rowheader">${c}</th>` : `<td role="cell" data-label="${attr(cols[i])}">${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
