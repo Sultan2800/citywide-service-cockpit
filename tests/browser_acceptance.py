@@ -240,6 +240,38 @@ class CockpitAcceptance(unittest.TestCase):
         self.assertNotIn("problemId", reset_record)
         expect(self.page.locator("#msgs .bot").last).to_contain_text("promote CAND-07")
 
+    def test_analytics_loads_only_on_published_host(self):
+        # A loopback copy never requests the Cloudflare beacon (any external request fails tearDown).
+        self.visit("#overview")
+        published = "https://sultan2800.github.io/citywide-service-cockpit/"
+        beacons = []
+
+        def serve_published(route):
+            path = urlsplit(route.request.url).path
+            if path.startswith(FIXTURE_PATH):
+                return route.fulfill(json={"ok": True})
+            relative = path.removeprefix("/citywide-service-cockpit/") or "index.html"
+            if relative == "assets/js/config.js":
+                return route.fulfill(content_type="text/javascript", body=f'export const AI_ENDPOINT = "{FIXTURE_PATH}";')
+            file = ROOT / relative
+            if not file.is_file():
+                return route.fulfill(status=404, body="")
+            types = {".html": "text/html", ".js": "text/javascript", ".css": "text/css", ".jpg": "image/jpeg"}
+            return route.fulfill(body=file.read_bytes(), content_type=types.get(file.suffix, "application/octet-stream"))
+
+        def capture_beacon(route):
+            beacons.append(route.request.url)
+            return route.abort()
+
+        self.page.route("https://sultan2800.github.io/**", serve_published)
+        self.page.route("https://static.cloudflareinsights.com/**", capture_beacon)
+        self.page.goto(published + "#overview")
+        self.page.locator("main h1").wait_for()
+        expect(self.page.locator('script[src^="https://static.cloudflareinsights.com/beacon.min.js?token="]')).to_have_count(1)
+        self.page.wait_for_timeout(300)
+        self.assertEqual(len(beacons), 1, "the published host loads the beacon once")
+        self.assertRegex(beacons[0], r"^https://static\.cloudflareinsights\.com/beacon\.min\.js\?token=[0-9a-f]{20,}$")
+
     def test_record_ids_stay_on_one_line(self):
         # At 360px these identifiers used to break after the hyphen, e.g. "(PRB-" / "0142)".
         self.page.set_viewport_size({"width": 360, "height": 800})

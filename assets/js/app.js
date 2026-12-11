@@ -194,6 +194,17 @@ document.addEventListener("ai-state", paintBadge);
 paintBadge();
 probe();
 
+// ---- Visit statistics: published site only ----
+// Cloudflare Web Analytics counts visits without collecting visitors' personal data.
+// Local copies, previews and the test suites load nothing.
+const ANALYTICS = { host: "sultan2800.github.io", token: "ccf0258089374014b4708751630d2ab6" };
+if (ANALYTICS.token && location.hostname === ANALYTICS.host) {
+  const beacon = document.createElement("script");
+  beacon.type = "module";
+  beacon.src = `https://static.cloudflareinsights.com/beacon.min.js?token=${encodeURIComponent(ANALYTICS.token)}`;
+  document.head.append(beacon);
+}
+
 if (new URLSearchParams(location.search).has("tour")) {
   const requested = new URL(location.href);
   const station = requested.searchParams.get("tour") || routeFromHash().key;
