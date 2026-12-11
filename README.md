@@ -71,6 +71,7 @@ The browser suite needs Python Playwright with Chrome or Playwright Chromium. Se
 | Files | Responsibility |
 |---|---|
 | `index.html`, `assets/css/styles.css` | Application shell, responsive modules and guided-tour presentation |
+| `assets/img/og-image.jpg` | 1200 × 630 share preview of the Overview, named in the page's Open Graph and Twitter card tags |
 | `assets/js/app.js` | Routes, tour stations, evidence navigation, focus and unbroken record identifiers |
 | `assets/js/data.js` | Dated synthetic snapshot, session state, metric definitions, CAPA arithmetic, change windows and desk records |
 | `assets/js/views.js` | The eight modules |
