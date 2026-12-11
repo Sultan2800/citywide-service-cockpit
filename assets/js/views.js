@@ -198,7 +198,7 @@ export function incident() {
       root.querySelector("#sim-update").innerHTML = u ? `
         <div class="upd"><div class="uhead">EXEC UPDATE #${u.n} · ${u.time} · P1 Guest Entry & Access</div>
         <dl><dt>Impact</dt><dd>${u.impact}</dd><dt>Status</dt><dd>${u.status}</dd><dt>Recovery plan</dt><dd>${u.plan}</dd><dt>Decision required</dt><dd>${u.decision}</dd><dt>Next update</dt><dd>${u.next}</dd></dl></div>
-        ${aiBlock("ai-upd", "exec_update", "Press the button to have AI draft this update in the same five-part structure from the live incident facts, and in Arabic if needed for city leadership.", { cta: "Draft with AI", focus: { stage: s.clock, phase: s.phase, facts: s.body, log: S.stages.slice(0, i + 1).flatMap(x => x.log), decisionsTaken: choices } })}`
+        ${aiBlock("ai-upd", "exec_update", "Press the button to have AI draft this update in the same five-part structure from the live incident facts, and in Arabic if needed for city leadership.", { cta: "Draft with AI", focus: { incident: S.title, stage: s.clock, phase: s.phase, headline: s.headline, facts: s.body, metrics: { lanesValidating: s.metrics.lanes, estimatedQueue: s.metrics.queue, timeToDeclare: s.metrics.declared }, dependencyStatus: s.nodes, previousUpdate: u, log: S.stages.slice(0, i + 1).flatMap(x => x.log), decisionsTaken: choices } })}`
         : `<p class="muted">First update goes out within 5 minutes of the bridge opening (T+6).</p>`;
       bindAI(root.querySelector("#sim-update"));
       root.querySelector("#sim-roles").innerHTML = (s.roles || ["Not yet assigned"]).map(r => `<span class="role">${r}</span>`).join("");
