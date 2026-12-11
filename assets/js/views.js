@@ -1,6 +1,7 @@
+import { mountMobility } from "./mobility.js";
 import * as D from "./data.js";
 import { sparkline, lineChart, barChart, hBars, watermelon, heatmap, tableHTML } from "./charts.js";
-import { ask, md, FALLBACK, SUGGESTED, aiState } from "./ai.js";
+import { ask, md, FALLBACK, SUGGESTED, aiState, probe, changeExplanation } from "./ai.js";
 
 const STATUS = {
   good: { icon: "✓", label: "Healthy" },
@@ -55,7 +56,12 @@ function bindAI(root) {
     const src = box.querySelector(".aisrc"), txt = box.querySelector(".aitext");
     const sample = txt.innerHTML;
     btn.addEventListener("click", async () => {
-      btn.disabled = true; src.textContent = "Thinking…"; txt.classList.add("loading");
+      if (aiState.live !== true) {
+        txt.innerHTML = sample;
+        src.textContent = "Local sample · open AI Copilot to reconnect.";
+        return;
+      }
+      btn.disabled = true; src.textContent = box.dataset.task === "change_risk" ? "Explaining this recommendation…" : "Drafting…"; txt.classList.add("loading");
       try {
         const focus = box.dataset.focus ? JSON.parse(box.dataset.focus) : null;
         const out = await ask(box.dataset.task, { question: box.dataset.q, focus });
@@ -97,8 +103,10 @@ export function overview() {
     return { groups, count };
   };
   const health = healthGrid(0);
-  const decisions = D.DECISIONS.map(d => `
-    <li class="dec ${d.severity}"><div class="dtop">${pill(d.severity, d.severity === "critical" ? "Today" : d.severity === "serious" ? "This week" : "Soon")}<a href="${d.link}">${d.title}</a></div>
+  const decisionState = D.currentDecisions();
+  const outstandingDecisions = decisionState.filter(d => !d.resolved);
+  const decisions = decisionState.map(d => `
+    <li class="dec ${d.resolved ? "resolved" : d.severity}"><div class="dtop">${pill(d.resolved ? "good" : d.severity, d.resolved ? "Done" : d.severity === "critical" ? "Today" : d.severity === "serious" ? "This week" : "Soon")}<a href="${d.link}">${d.title}</a></div>
     <p>${d.why}</p><div class="dmeta"><span>Owner <b>${d.owner}</b></span><span>Due <b>${d.due}</b></span></div></li>`).join("");
   // Executive status, derived from the snapshot.
   const services = D.VERTICALS.flatMap(v => v.services);
@@ -110,6 +118,7 @@ export function overview() {
   const short = k => lowerFirst(k.label.replace(/\s*\(.*\)$/, ""));
   const deferrals = D.CHANGES.filter(c => c.verdict === "Defer");
   const overdue = D.CAPAS.filter(c => c.status === "Overdue");
+  const mostOverdue = overdue.reduce((max, c) => !max || c.overdueDays > max.overdueDays ? c : max, null);
   const stat = (href, label, value, sub) => `<li><a href="${href}"><span class="xl">${label}</span><b>${value}</b><span class="xs">${sub}</span></a></li>`;
   const html = `
     <section class="exec" aria-labelledby="exec-title">
@@ -120,10 +129,10 @@ export function overview() {
         <div class="exlinks"><a href="#overview/c-brief">Read the leadership brief →</a><a href="#monitoring/c-triage">Classify an incident →</a></div>
       </div>
       <ul class="exstats" aria-label="Leadership attention">
-        ${stat("#overview/c-dec", "Decisions for leadership", D.DECISIONS.length, `${D.DECISIONS.filter(d => d.severity === "critical").length} due today`)}
+        ${stat("#overview/c-dec", "Decisions for leadership", outstandingDecisions.length, `${outstandingDecisions.filter(d => d.severity === "critical").length} due today`)}
         ${stat("#overview/c-health", "Services degraded", degraded, `${atRisk} more at risk`)}
         ${stat("#change/c-chg", "Changes to defer", deferrals.length, `Highest risk ${Math.max(...deferrals.map(c => c.risk))}/100`)}
-        ${stat("#problem/c-capa", "Overdue corrective actions", overdue.length, `Oldest ${Math.max(...overdue.map(c => c.age))} days`)}
+        ${stat("#problem/c-capa", "Overdue corrective actions", overdue.length, mostOverdue ? `${mostOverdue.overdueDays} days past due · open ${mostOverdue.age} days` : "None past due")}
       </ul>
     </section>
     <div class="tiles">${tiles}</div>
@@ -133,7 +142,7 @@ export function overview() {
       </select><span id="health-count" role="status">${health.count} services</span></div>
       <div class="verts" id="health-grid">${health.groups}</div>`)}
     <div class="cols-2">
-      ${card("c-dec", "Decisions required", "What leadership needs to decide, with the evidence and an owner", `<ol class="decs">${decisions}</ol>`)}
+      ${card("c-dec", "Decisions required", "What leadership needs to decide, with the evidence and an owner · decisions taken in this session reset on reload", `<ol class="decs">${decisions}</ol>`)}
       ${card("c-brief", "Morning leadership brief", "Service health, material risks and decisions for review", aiBlock("ai-brief", "brief", FALLBACK.brief))}
     </div>
   `;
@@ -184,6 +193,7 @@ export function performance() {
     <div class="muted small">${b.drivers.join(" · ")}</div></li>`).join("");
   const deskRate = (D.DESK.met / D.DESK.fulfilled * 100).toFixed(1);
   const melons = D.WATERMELON.filter(w => w.sla >= 95 && w.xla < 65);
+  const guestEntry = D.WATERMELON.find(w => w.service === "Guest Entry & Access");
   const below = D.MSPS.filter(m => m.sla < 95);
   const H = D.HANDOFFS, ia = H.order.indexOf("alpha"), id = H.order.indexOf("delta");
   const hot = D.BREACH_RISK.filter(b => b.prob >= .7);
@@ -191,15 +201,15 @@ export function performance() {
     ${head("Service performance · SLA / OLA / SIAM", "Measure the outcome, not just the contract",
       "Compare supplier SLA attainment with internal handoff targets and guest experience. Use the service desk queue to act on request delays and incidents before they escalate.", [
         { v: count(melons.length, "service"), t: `meet supplier SLA but score below 65 on experience: ${listJoin(melons.map(w => w.service))}`, href: "#performance/c-melon" },
-        { v: H.m[ia][id] + H.m[id][ia], t: "Alpha ↔ Delta reassignments in 30 days, the largest handoff loop", href: "#performance/c-hand" },
+        { v: H.m[ia][id] + H.m[id][ia], t: "Alpha ↔ Delta reassignment events across services in 30 days", href: "#performance/c-hand" },
         { v: `${below.length} of ${D.MSPS.length}`, t: `providers below the 95% SLA target: ${listJoin(below.map(m => m.name.split(" ")[0]))}`, href: "#performance/c-msp" },
         { v: count(hot.length, "ticket"), t: "at 70% or higher breach risk in the next 24 hours", href: "#performance/c-risk" },
       ])}
     ${card("c-msp", "MSP scorecard: last 30 days", "Thresholds are illustrative. Ping-pong index = average cross-provider reassignments per resolved incident.",
       `<ul class="mspcards only-mobile">${mspCards}</ul><div class="tblscroll only-desk"><table class="tbl score"><thead><tr><th>Provider</th><th colspan="2">SLA</th><th colspan="2">OLA</th><th>Breaches</th><th colspan="2">Ping-pong</th><th>P2 MTTR</th><th colspan="2">XLA</th><th>SLA, 12 wk</th></tr></thead><tbody>${rows}</tbody></table></div>`)}
     <div class="cols-2">
-      ${card("c-melon", "Watermelon detector", "Each business service: the suppliers' SLA versus the end-to-end experience", `<div class="viz" id="v-melon"></div><div class="tblwrap" hidden></div>`, { table: true })}
-      ${card("c-hand", "Where tickets bounce", "Cross-provider reassignments, last 30 days (row = from, column = to)", `<div class="viz" id="v-hand"></div><div class="tblwrap" hidden></div><p class="callout">Delta ↔ Alpha accounts for <b>79</b> handoffs. Review the joint OLA, queue capacity and assignment history with both leads.</p>`, { table: true })}
+      ${card("c-melon", "Watermelon detector", "Last 30 days · per business service: weighted supplier SLA (%) and end-to-end experience (0–100)", `<div class="viz" id="v-melon"></div><div class="tblwrap" hidden></div><p class="callout"><b>Guest Entry & Access:</b> ${guestEntry.sla}% supplier SLA versus ${guestEntry.xla}/100 experience. This service-level contrast supports review; it does not by itself attribute the experience score to one supplier.</p>`, { table: true })}
+      ${card("c-hand", "Cross-provider handoffs", "Cross-provider reassignments, last 30 days (row = from, column = to)", `<div class="viz" id="v-hand"></div><div class="tblwrap" hidden></div><p class="callout"><b>${H.m[ia][id] + H.m[id][ia]} = ${H.m[ia][id]} + ${H.m[id][ia]}</b> cross-provider reassignment events: ${H.m[ia][id]} Alpha → Delta plus ${H.m[id][ia]} Delta → Alpha, across business services in the last 30 days. These are events, not unique tickets, and are not a Guest Entry-only total. One ticket can move more than once. Ticket-level attribution requires ticket-level evidence: review the assignment history and service record with both leads.</p>`, { table: true })}
     </div>
     <div class="cols-2">
       ${card("c-slatrend", "SLA attainment, all providers", "Weekly, against the 95% target", `<div class="viz" id="v-sla"></div><div class="tblwrap" hidden></div>`, { table: true })}
@@ -304,6 +314,22 @@ export function incident() {
       });
       const priorAlternative = S.stages.slice(0, i).some(stage => stage.decision && choices[stage.decision.id] === "B");
       if (priorAlternative) root.querySelector("#sim-now").insertAdjacentHTML("beforeend", '<p class="callout">Reference response resumed. The alternative outcome remains in your exercise record.</p>');
+      // Record choices already visible at this stage, but never their later result narratives.
+      // Slicing by the selected stage also removes future choices when the operator rewinds.
+      const decisionTrail = S.stages.slice(0, i + 1).flatMap(stage => {
+        if (!stage.decision) return [];
+        const selected = choices[stage.decision.id];
+        if (!selected) return [];
+        const option = stage.decision.options.find(o => o.key === selected);
+        return [{ stage: stage.clock, decisionId: stage.decision.id, selected, action: option.label, outcome: option.rec ? "reference" : "alternative" }];
+      });
+      const currentChoice = s.decision ? choices[s.decision.id] : null;
+      const alternativeHere = Boolean(currentChoice && !s.decision.options.find(o => o.key === currentChoice).rec);
+      const operatingPath = alternativeHere
+        ? "Alternative outcome selected at this decision point; its later result narrative is not used as current incident evidence"
+        : priorAlternative
+          ? "Reference response resumed; earlier alternative choices remain in the exercise record"
+          : "Reference response";
       // deps
       root.querySelector("#sim-deps").innerHTML = S.nodes.map((n, k) => `
         <div class="dep ${s.nodes[n.id]}"><div><b>${n.label}</b><div class="muted small">${n.kind}</div></div>${pill(s.nodes[n.id])}</div>${k < S.nodes.length - 1 ? '<div class="deparrow" aria-hidden="true">↓</div>' : ""}`).join("");
@@ -317,7 +343,7 @@ export function incident() {
       root.querySelector("#sim-update").innerHTML = u ? `
         <div class="upd"><div class="uhead">EXEC UPDATE #${u.n} · ${u.time} · P1 Guest Entry & Access</div>
         <dl><dt>Impact</dt><dd>${u.impact}</dd><dt>Status</dt><dd>${u.status}</dd><dt>Recovery plan</dt><dd>${u.plan}</dd><dt>Decision required</dt><dd>${u.decision}</dd><dt>Next update</dt><dd>${u.next}</dd></dl></div>
-        ${aiBlock("ai-upd", "exec_update", "The reference update above is available in this demo. Request a new English and Arabic draft from the current reference stage.", { cta: "Draft with AI", focus: { incident: S.title, stage: s.clock, phase: s.phase, headline: s.headline, facts: s.body, operatingPath: "Reference response", metrics: { lanesValidating: s.metrics.lanes, estimatedQueue: s.metrics.queue, timeToDeclare: s.metrics.declared }, dependencyStatus: s.nodes, latestUpdate: u, log: S.stages.slice(0, i + 1).flatMap(x => x.log) } })}`
+        ${aiBlock("ai-upd", "exec_update", "The reference update above is available in this demo. Request a new English and Arabic draft from the current reference stage.", { cta: "Draft with AI", focus: { incidentId: "INC-88302", incident: S.title, stage: s.clock, elapsedMinutes: s.t, phase: s.phase, headline: s.headline, facts: s.body, operatingPath, decisionTrail, metrics: { lanesValidating: s.metrics.lanes, estimatedQueue: s.metrics.queue, timeToDeclare: s.metrics.declared }, dependencyStatus: s.nodes, latestUpdate: u, log: S.stages.slice(0, i + 1).flatMap(x => x.log) } })}`
         : `<p class="muted">The first reference update is issued at 19:48 (T+6).</p>`;
       bindAI(root.querySelector("#sim-update"));
       root.querySelector("#sim-roles").innerHTML = (s.roles || ["Not yet assigned"]).map(r => `<span class="role">${r}</span>`).join("");
@@ -434,7 +460,7 @@ export function change() {
           <li><b>${c.msp} and infrastructure:</b> attach tests and confirm backout triggers, recovery time and who can stop deployment.</li>
           <li><b>Service owner and desk:</b> confirm business acceptance, publish the support brief and verify service health after rollout.</li>
         </ul>
-        ${aiBlock("ai-chg", "change_risk", `**Recommendation:** ${c.rec}`, { cta: "Second opinion from AI", focus: { change: { ...c, window } } })}</div>`;
+        ${aiBlock("ai-chg", "change_risk", changeExplanation(c, window), { cta: "Explain this recommendation", focus: { change: { ...c, window, recoveryBufferHours: 2, authority: "Change authority" } } })}</div>`;
       bindAI(detail);
     };
     selectors.forEach(control => control.addEventListener("click", () => {
@@ -454,12 +480,13 @@ export function change() {
 }
 
 // =============== PROBLEM & CAPA ===============
-const promotedProblems = new Set();
+const dayLabel = iso => new Date(`${iso}T00:00:00Z`).toLocaleDateString("en-GB", { day: "numeric", month: "short", year: "numeric", timeZone: "UTC" });
 const promotionReceipt = c => `<div class="promoted" role="status" tabindex="-1">${pill("good", "Created in demo")} ${c.problemId} · ${c.owner} · ${c.incidents} linked incidents</div>`;
 
 export function problem() {
-  const cl = D.CLUSTERS.map(c => {
-    const promoted = promotedProblems.has(c.id);
+  const clusters = D.currentClusters();
+  const cl = clusters.map(c => {
+    const promoted = D.isPromoted(c.id);
     return `
     <div class="cluster ${c.recordExists || promoted ? "" : "cand"}" data-cl="${c.id}">
       <div class="cltop"><span class="mono">${c.id}</span><span class="tag">${promoted ? "Problem · RCA pending" : c.state}</span></div>
@@ -467,16 +494,17 @@ export function problem() {
       <div class="clstats"><span><b>${c.incidents}</b> incidents / ${c.days} d</span><span>MSPs: <b>${c.msps.join(", ")}</b></span><span>Sample confidence <b>${Math.round(c.conf * 100)}%</b></span></div>
       <p class="muted small">Services: ${c.services.join(", ")}</p>
       <p><span class="muted">${c.id === "PRB-0142" ? "RCA finding" : "Working hypothesis"}:</span> ${c.hypothesis}</p>
-      ${c.recordExists ? "" : promoted ? promotionReceipt(c) : `<button class="ghost small" data-promote="${c.id}">Promote to problem record</button>`}
+      ${promoted ? promotionReceipt(c) : c.recordExists ? "" : `<button class="ghost small" data-promote="${c.id}">Promote to problem record</button>`}
     </div>`;
   }).join("");
   const capa = D.CAPAS.map(c => {
     const s = c.status === "Closed" ? "good" : c.status === "Overdue" ? "critical" : "warning";
-    return `<tr><td class="mono">${c.id}</td><td class="lead">${c.action}</td><td data-label="Owner">${c.owner}</td><td data-label="Due">${c.due}</td><td class="num" data-label="Age">${c.age} d</td><td data-label="Status">${pill(s, c.status)}</td><td class="small" data-label="Effectiveness check">${c.eff}</td></tr>`;
+    const pastDue = c.status === "Closed" ? "Closed" : `${c.overdueDays} d`;
+    return `<tr><td class="mono nowrap">${c.id}</td><td class="lead">${c.action}</td><td data-label="Owner">${c.owner}</td><td class="nowrap" data-label="Due"><time datetime="${c.dueDate}">${dayLabel(c.dueDate)}</time></td><td class="num" data-label="Since opening">${c.age} d</td><td class="num" data-label="Days past due">${pastDue}</td><td data-label="Status">${pill(s, c.status)}</td><td class="small" data-label="Effectiveness check">${c.eff}</td></tr>`;
   }).join("");
-  const candidates = D.CLUSTERS.filter(c => !c.recordExists && !promotedProblems.has(c.id));
+  const candidates = clusters.filter(c => !c.recordExists);
   const stages = [["cand", "Candidate", "Clustered by similarity; needs an owner", candidates.length],
-    ["rca", "Problem · RCA", "Owner assigned; cause under investigation", D.CLUSTERS.filter(c => c.id.startsWith("PRB")).length + promotedProblems.size],
+    ["rca", "Problem · RCA", "Owner assigned; cause under investigation", clusters.filter(c => c.id.startsWith("PRB") || D.isPromoted(c.id)).length],
     ["ke", "Known error", "Cause known; workaround published", D.CLUSTERS.filter(c => c.id.startsWith("KE")).length],
     ["closed", "Verified closure", "Corrective action proven over the agreed window", `${D.CAPAS.filter(c => c.status === "Closed").length} CAPAs`]];
   const html = `
@@ -486,7 +514,7 @@ export function problem() {
         { v: `${D.REPEAT_TREND.at(-1)} a week`, t: `repeat incidents, up from ${D.REPEAT_TREND[0]} twelve weeks ago`, href: "#problem/c-rep" },
         { v: count(D.OVERDUE_CAPAS, "action"), t: "past due. Each one escalates to its accountable lead", href: "#problem/c-capa" },
       ])}
-    ${card("c-clusters", "Recurring fault families", "Sample clusters from the last 60 days · promotion creates a record for this demo session", `
+    ${card("c-clusters", "Recurring fault families", "Sample clusters from the last 60 days · promotion creates a page-session record; reload resets the exercise", `
       <ol class="lifecycle" aria-label="Problem lifecycle">${stages.map(([k, t, d, n]) => `<li><b>${t}</b><span>${d}</span><em data-stage="${k}">${n}</em></li>`).join("")}</ol>
       <div class="clusters">${cl}</div>`)}
     <div class="cols-2">
@@ -498,7 +526,7 @@ export function problem() {
       <li><b>Evidence:</b> session drops reproduced at 300 seconds. The approved rollback stabilized sessions and Venue Ops accepted 50 consecutive successful scans.</li>
       <li><b>Actions:</b> add the OT change gate, fix gateway firmware and complete the CMDB path (CAPA-311, 312 and 313).</li>
       <li><b>Verify:</b> sample the next four weekly change reviews, validate gateway sessions through two peak periods, and reconcile the CI path with the service owner before closing.</li></ul>`)}
-    ${card("c-capa", "CAPA register", "Action age is measured from creation · closure requires verification evidence", `<div class="tblscroll" tabindex="0" role="region" aria-label="CAPA register"><table class="tbl stack g2"><thead><tr><th>ID</th><th>Action</th><th>Owner</th><th>Due</th><th>Age</th><th>Status</th><th>Effectiveness check</th></tr></thead><tbody>${capa}</tbody></table></div>`)}`;
+    ${card("c-capa", "CAPA register", "Dated records at 11 December 2026 · age and days past due are calculated from opening and due dates; closed actions have no current lateness · closure requires verification evidence", `<div class="tblscroll" tabindex="0" role="region" aria-label="CAPA register"><table class="tbl stack g2"><thead><tr><th>ID</th><th>Action</th><th>Owner</th><th>Due</th><th>Since opening</th><th>Days past due</th><th>Status</th><th>Effectiveness check</th></tr></thead><tbody>${capa}</tbody></table></div>`)}`;
   const tables = {
     "c-rep": () => tableHTML(["Week", "Repeat incidents"], D.WEEKS.map((w, i) => [w, D.REPEAT_TREND[i]])),
     "c-aging": () => tableHTML(["Age", "Open CAPAs"], D.CAPA_AGING.map(a => [a.b, a.n])),
@@ -507,8 +535,8 @@ export function problem() {
     barChart(root.querySelector("#v-rep"), { labels: D.WEEKS, values: D.REPEAT_TREND, max: 14, ticks: 2, fmt: v => Math.round(v), name: "Repeat incidents" });
     hBars(root.querySelector("#v-aging"), { rows: D.CAPA_AGING.map(a => ({ label: a.b, n: a.n })), name: "Open CAPAs", colors: ["#84b9f3", "#519ced", "#2370cd", "#1757ac"] });
     root.querySelectorAll("[data-promote]").forEach(b => b.addEventListener("click", () => {
-      const candidate = D.CLUSTERS.find(c => c.id === b.dataset.promote);
-      promotedProblems.add(candidate.id);
+      const candidate = D.promoteProblem(b.dataset.promote);
+      if (!candidate) return;
       const cluster = b.closest(".cluster");
       cluster.classList.remove("cand");
       cluster.querySelector(".tag").textContent = "Problem · RCA pending";
@@ -530,15 +558,17 @@ const URGENCY_LEVELS = ["Immediate impact", "Action needed today", "Can be sched
 const IMPACT_PRIORITY = [[0, 0, 0], [1, 1, 2], [1, 2, 2], [2, 3, 3]];
 
 export function monitoring() {
-  const k = D.SIGNAL_KPIS.map(s => `<div class="tile"><div class="tlabel">${s.label}</div><div class="tval">${s.value}</div><div class="tmeta">${pill(s.status, s.status === "good" ? "On target" : "Gap")}<span class="muted">Target ${s.target}</span></div></div>`).join("");
+  const k = D.SIGNAL_KPIS.map(s => `<div class="tile"${s.anchor ? ` id="${s.anchor}" tabindex="-1"` : ""}><div class="tlabel">${s.label}</div><div class="tval">${s.value}</div><div class="tmeta">${pill(s.status, s.status === "good" ? "On target" : "Gap")}<span class="muted">Target ${s.target}</span></div>${s.note ? `<div class="tnote">${s.note}</div>` : ""}</div>`).join("");
   const pm = D.PRIORITY_MATRIX.map(p => `<tr><td><b>${p.p}</b></td><td data-label="Impact">${p.impact}</td><td data-label="Governance">${p.gov}</td></tr>`).join("");
   const options = values => values.map((v, i) => `<option value="${i}">${v}</option>`).join("");
   const html = `
     ${head("Monitoring & escalation", "From signal to the right incident, classified by business impact",
-      "The command centre correlates alerts and maps them to business services. Service Operations confirms impact, assigns priority and activates the response cadence.")}
+      "The command centre correlates alerts and maps them to business services. Service Operations confirms impact, assigns priority and activates the response cadence.", [
+        { v: "3 min", t: "Synthetic Park and Ride-to-venue exercise: assess impact, name the owner and prove recovery", href: "#monitoring/c-mobility" },
+      ])}
     <div class="lanes">
-      <div class="lane"><div class="lnum">1</div><h3>Detect & correlate</h3><p>Command centre observability across infrastructure, applications, security and OT/IoT. Noise is suppressed and alerts are correlated.</p><span class="tag">ICC / AIOps</span></div>
-      <div class="lane me"><div class="lnum">2</div><h3>Classify, escalate, command</h3><p>Map to the business service, confirm impact and urgency, and set ownership and the communication cadence.</p><span class="tag">Service Operations · ITSM</span></div>
+      <div class="lane"><div class="lnum">1</div><h3>Detect & correlate</h3><p>Command centre observability across infrastructure, applications, security and OT/IoT. Events are deduplicated and correlated into alerts.</p><span class="tag">ICC / AIOps</span></div>
+      <div class="lane me"><div class="lnum">2</div><h3>Classify, escalate, command</h3><p>After an ICC signal, the Service Operations Manager takes ownership: map to the business service, confirm impact and urgency, and set one lead and the communication cadence.</p><span class="tag">Service Operations · ITSM</span></div>
       <div class="lane"><div class="lnum">3</div><h3>Restore & prevent</h3><p>MSPs restore under time-bound actions. Problem management removes the cause. CAPAs are verified.</p><span class="tag">MSPs · Problem mgmt</span></div>
     </div>
     <div class="tiles four">${k}</div>
@@ -548,14 +578,16 @@ export function monitoring() {
         <label>Urgency <select id="triage-urgency">${options(URGENCY_LEVELS)}</select></label>
         <label class="triage-check"><input type="checkbox" id="triage-safety"> Immediate safety or crowd exposure</label>
       </form><div class="callout" id="triage-result" role="status"></div>`)}
+    ${card("c-mobility", "Park and Ride → venue: stale arrival information", "Interactive synthetic case · announced public capability, not a live integration · ticketing and entry gates remain healthy", `<div id="mobility-case"></div>`)}
     <div class="cols-2">
-      ${card("c-fun", "Signal funnel: last 30 days", "Log scale; each stage is a governance hand-off", `<div class="viz" id="v-fun"></div><div class="tblwrap" hidden></div>`, { table: true })}
+      ${card("c-fun", "Signal and incident volumes: last 30 days", "Event and alert counts use a log scale. Correlated alerts and user reports both feed incident intake.", `<div class="viz" id="v-fun"></div><h3>Priority groups within the 1,240 incidents</h3><ul class="facts">${D.INCIDENT_SEVERITIES.map(f => `<li><b>${f.stage}</b> · ${f.n} incidents</li>`).join("")}</ul><div class="tblwrap" hidden></div>`, { table: true })}
       ${card("c-pm", "Priority & activation matrix", "Calibrated to service tier, safety and the event calendar", `<div class="tblscroll"><table class="tbl stack"><thead><tr><th>Priority</th><th>Impact</th><th>Governance</th></tr></thead><tbody>${pm}</tbody></table></div>
         <p class="callout">Escalation rule: activate major incident governance when the criteria are met. <b>Do not wait for the SLA to breach.</b></p>`)}
     </div>`;
-  const tables = { "c-fun": () => tableHTML(["Stage", "Count (30 d)", "Note"], D.FUNNEL.map(f => [f.stage, f.n.toLocaleString("en"), f.note])) };
+  const tables = { "c-fun": () => tableHTML(["Measure", "Count (30 d)", "Definition"], [...D.SIGNAL_COUNTS, ...D.INCIDENT_SEVERITIES].map(f => [f.stage, f.n.toLocaleString("en"), f.note])) };
   return { html, mount(root) {
-    hBars(root.querySelector("#v-fun"), { rows: D.FUNNEL.map(f => ({ label: f.stage, n: f.n, note: f.note })), scale: "log", fmt: v => v.toLocaleString("en"), name: "Count", colors: ["#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac"] });
+    mountMobility(root.querySelector("#mobility-case"));
+    hBars(root.querySelector("#v-fun"), { rows: D.SIGNAL_COUNTS.map(f => ({ label: f.stage, n: f.n, note: f.note })), scale: "log", fmt: v => v.toLocaleString("en"), name: "Count", colors: ["#9dc8f7", "#6aabf1", "#338ced", "#2370cd", "#1757ac"] });
     bindTableToggles(root, tables);
     const form = root.querySelector("#triage");
     const impact = form.querySelector("#triage-impact");
@@ -589,6 +621,7 @@ export function copilot() {
         <div class="sugs">${SUGGESTED.map(s => `<button class="sug" data-sug="${esc(s)}"><span>${s}</span><i aria-hidden="true">↗</i></button>`).join("")}</div>
         <form id="askf" class="askf"><input id="askq" maxlength="600" placeholder="e.g. Which MSP should we escalate this week?" autocomplete="off" aria-label="Question"><button class="primary">Ask</button></form>
         <p class="muted small" id="aimode" role="status"></p>
+        <button type="button" class="ghost small" id="ai-reconnect" hidden>Reconnect to live AI</button>
       </div>
       <div class="card">
         <header class="chead"><div><h2>AI guardrails</h2><p class="sub">How AI is used in a governance role</p></div></header>
@@ -604,16 +637,33 @@ export function copilot() {
     </div>`;
   return { html, mount(root) {
     const msgs = root.querySelector("#msgs"), mode = root.querySelector("#aimode");
-    const setMode = () => { mode.textContent = aiState.live === null ? "Checking the AI connection…" : aiState.live ? "Live mode: prompts are sent to an OpenAI model through the cockpit proxy." : "Offline mode: suggested questions have pre-generated answers."; };
+    const reconnect = root.querySelector("#ai-reconnect");
+    const setMode = () => {
+      reconnect.hidden = aiState.live !== false || aiState.status === "sample";
+      if (aiState.live === null) mode.textContent = "Checking the AI connection. Samples are available.";
+      else if (aiState.live) mode.textContent = `${aiState.detail} Questions are sent through the cockpit proxy.`;
+      else mode.textContent = `Sample mode. ${aiState.detail} Suggested answers and free-text guidance stay local.`;
+    };
     setMode(); document.addEventListener("ai-state", setMode);
+    reconnect.addEventListener("click", async () => {
+      reconnect.disabled = true;
+      mode.textContent = "Checking the AI connection…";
+      try { await probe(); } finally { reconnect.disabled = false; setMode(); }
+    });
     const add = (cls, html) => { const d = document.createElement("div"); d.className = "msg " + cls; d.innerHTML = html; msgs.appendChild(d); msgs.scrollTop = msgs.scrollHeight; return d; };
     const run = async q => {
-      add("me", esc(q)); const pend = add("bot loading", "Thinking…");
+      add("me", esc(q));
+      const fb = Object.hasOwn(FALLBACK.copilot, q) ? FALLBACK.copilot[q] : null;
+      const sample = fb ? md(fb) + '<div class="src">Pre-generated answer (offline)</div>'
+        : md(aiState.status === "sample"
+          ? "Free text stays local. Choose a suggested question for a local answer. Live AI is not configured in this copy."
+          : "Free text stays local in sample mode. Choose a suggested question for a local answer, or use Reconnect to send a question to live AI.");
+      if (aiState.live !== true) { add("bot", sample); return; }
+      const pend = add("bot loading", "Drafting…");
       try { const t = await ask("copilot", { question: q }); pend.classList.remove("loading"); pend.innerHTML = md(t) + '<div class="src">Live answer</div>'; }
       catch {
         pend.classList.remove("loading");
-        const fb = Object.hasOwn(FALLBACK.copilot, q) ? FALLBACK.copilot[q] : null;
-        pend.innerHTML = fb ? md(fb) + '<div class="src">Pre-generated answer (offline)</div>' : md("Live AI isn't available in this copy, so I can only answer the suggested questions. Try one of them.");
+        pend.innerHTML = sample;
       }
     };
     root.querySelectorAll("[data-sug]").forEach(b => b.addEventListener("click", () => run(b.dataset.sug)));
@@ -641,9 +691,10 @@ export function model() {
         { v: count(D.CONTROL_INDEX.length, "control area"), t: "each linked to a working module or record", href: "#model/c-control-index" },
       ])}
     ${card("c-context", "Qiddiya City operating context", "Publicly described destinations and initiatives inform these proposed service and governance examples.", `
+      <p class="callout"><b>Scope and evidence:</b> Qiddiya City only; the wider QIC group, including SEVEN, is outside this simulated operating remit. Official public sources reviewed 11 December 2026 distinguish Now Open assets from future destinations. Incidents, suppliers, metrics and controls are synthetic proposals. No live operational, transit, ticketing or venue links are claimed.</p>
       <div class="context">${D.CITY_CONTEXT.map(c => `<section><h3>${c.domain}</h3><p>${c.public}</p><p><b>Demo:</b> ${c.example}</p></section>`).join("")}</div>
-      <p><a href="#model/c-src">Public sources ↓</a></p>`)}
-    ${card("c-arch", "Reference architecture", "Logical view; modules, licensing and integrations to be validated during onboarding", `
+      <p><a href="#model/c-trace">Trace a synthetic service →</a> · <a href="#model/c-src">Public sources ↓</a></p>`)}
+    ${card("c-arch", "Reference architecture", "ServiceNow ITSM, CMDB and Performance Analytics are a proposed reference architecture only. No production instance or integration is connected to this cockpit; modules, licensing and onboarding require validation.", `
       <div class="arch">
         <div class="acol"><h4>Sources</h4><div class="abox">Command centre observability<small>Infrastructure · apps · security · OT/IoT events</small></div><div class="abox">ServiceNow ITSM<small>Incident · MI · problem · change · request</small></div><div class="abox">CMDB & service mapping<small>Service → CI → supplier</small></div><div class="abox">MSP tools<small>e-bonding / ticket sync</small></div><div class="abox">Experience signals<small>Guest & staff pulse (XLA)</small></div></div>
         <div class="aarrow" aria-hidden="true">→</div>
@@ -653,16 +704,23 @@ export function model() {
         <div class="aarrow" aria-hidden="true">→</div>
         <div class="acol"><h4>Audiences</h4><div class="abox">City & executive leadership</div><div class="abox">Vertical & service owners</div><div class="abox">MSP account leads</div><div class="abox">Ops, ICC & service desk</div></div>
       </div>`)}
+    ${card("c-trace", "Trace one service from signal to leadership", "Synthetic Guest Entry & Access example · ServiceNow ITSM, CMDB and Performance Analytics remain a reference architecture, not connected production systems", `
+      ${tableHTML(["Trace layer", "Record and owner", "Evidence and leadership measure"], [
+        ["Business service", "Guest Entry & Access · Tier 1, Theme Parks", "Critical service availability target ≥ 99.90%; synthetic guest-entry experience score 58/100."],
+        ["Configuration items", "OT Access Gateways (East) → Edge Firewall Cluster → Access Control App and Ticketing API → 10 turnstile lanes", "Sample CMDB dependency path used by INC-88302; no production CMDB connection."],
+        ["Suppliers", "MSP Delta: OT gateways · MSP Alpha: network · MSP Gamma: applications", "Synthetic supplier scopes. Ticket-level attribution requires ticket-level evidence."],
+        ["Accountable ownership", "Theme Parks service owner owns the outcome; the Incident Commander owns P1 command; Venue Ops accepts field restoration", "The Service Operations Manager coordinates the handoff after the ICC signal."],
+        ["Leadership measure and recovery evidence", "Critical service availability target ≥ 99.90%; synthetic guest-entry experience 58/100; INC-88302 reference exercise declared in 3 minutes and restored in 48 minutes", "Venue Ops accepted 50 consecutive scans. Synthetic incident evidence, not a reported Qiddiya event."],
+      ])}
+      <p><a href="#incident/c-deps">Open the incident dependency path →</a></p>`)}
     ${card("c-rights", "Decision authority", "Approval and evidence requirements for operational decisions", tableHTML(["Decision", "Accountable authority", "Required evidence or coordination"], rights))}
     ${card("c-cad", "Governance cadence", "Routine reviews and event-driven response forums", tableHTML(["Forum", "Cadence", "Output"], cad))}
-    ${card("c-controls", "Governance control evidence", "Proposed controls to validate with the accountable city teams", tableHTML(["Control", "Accountable teams", "Record or escalation"], D.CONTROL_EVIDENCE))}
+    ${card("c-controls", "Proposed governance controls for validation", "Security, safety, operational risk and records designs to validate with accountable city teams; not asserted QIC policy or production controls", tableHTML(["Control", "Accountable teams", "Record or escalation"], D.CONTROL_EVIDENCE))}
     ${card("c-control-index", "Operational control index", "Open the workflow or reference record for each control", tableHTML(["Control area", "Workflow or record"], controls))}
-    ${card("c-src", "Public context this concept was shaped around", "Public sources only. No internal information was used.", `<ul class="srcs">
-      <li>City destinations and development context. <a href="https://qiddiya.com/projects/qiddiya-city/">Qiddiya City</a> · <a href="https://qiddiya.com/ar/projects/qiddiya-city/" lang="ar">مدينة القدية</a> · <a href="https://www.pif.gov.sa/en/our-investments/giga-projects/qiddiya/">PIF giga-project profile</a></li>
-      <li>Public transport, Park and Ride and real-time transit information. <a href="https://qiddiya.com/media-centre/media-centre-listing/qc-partners-with-google-transit/">QIC Google Transit announcement</a></li>
-      <li>Public digital initiatives. <a href="https://qiddiya.com/media-centre/media-centre-listing/qiddiya-investment-company-unveils-intelligent-command-centre/">QIC Intelligent Command Centre announcement</a> · <a href="https://qiddiya.com/media-centre/media-centre-listing/qic-and-google-cloud-collaboration/">QIC Google Cloud announcement</a></li>
-      <li>ITIL practice coverage. <a href="https://atv.peoplecert.org/itsm-tool-capabilities-and-itil-service-delivery/">PeopleCert ITSM tool capabilities</a></li>
-      <li>Platform reference. <a href="https://www.servicenow.com/docs/r/it-service-management/incident-management/major-incident-management-process.html">ServiceNow major incident process</a> · <a href="https://www.servicenow.com/workflow/enterprise-it/itil-4-cmdb-configuration-management.html">CMDB service impact</a> · <a href="https://www.servicenow.com/docs/r/yokohama/now-intelligence/performance-analytics/c_PerformanceAnalytics.html">Performance Analytics concepts</a></li>
-    </ul>`)}`;
+    ${card("c-src", "Dated public context and simulation boundary", "Official Qiddiya pages reviewed 11 December 2026. Only the facts below inform the concept; synthetic operations are not evidence about Qiddiya.", `<ul class="srcs">
+      <li><b>City destinations:</b> the official city page lists <b>Now Open</b> Six Flags Qiddiya City, Aquarabia, PlayMaker Studios and National Golf Club, and <b>future destinations</b> Speed Park Track and the Gaming & Esports District. <a href="https://qiddiya.com/projects/qiddiya-city/">Qiddiya City</a> · <a href="https://qiddiya.com/about/">About Qiddiya</a></li>
+      <li><b>Command centre:</b> QIC announced its Intelligent Command Centre with Deloitte. <a href="https://qiddiya.com/media-centre/media-centre-listing/qiddiya-investment-company-unveils-intelligent-command-centre/">QIC Intelligent Command Centre announcement</a></li>
+      <li><b>Mobility:</b> QIC announced a Google Transit partnership, with Park and Ride connecting parking to Six Flags Qiddiya City and Aquarabia. Real-time transit data is rolling out progressively. <a href="https://qiddiya.com/media-centre/media-centre-listing/qc-partners-with-google-transit/">QIC Google Transit announcement</a></li>
+    </ul><p class="callout"><b>Boundary:</b> these announcements establish no live cockpit integration, operating metric or QIC control approval. Incidents, suppliers and metrics are synthetic; ServiceNow ITSM, CMDB and Performance Analytics are a reference architecture; controls are proposals for validation. The wider QIC group, including SEVEN, remains outside the simulated remit.</p>`)}`;
   return { html, mount() {} };
 }

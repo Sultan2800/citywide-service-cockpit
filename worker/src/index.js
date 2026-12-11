@@ -15,17 +15,18 @@ Rules:
 const TASKS = {
   brief: `TASK: Write the morning leadership brief. Structure: one bold headline sentence on overall service health; "Three things leadership should know" as 3 bullets (each with evidence and the business consequence); "Decisions required" as a numbered list with owner and due date.`,
   copilot: `TASK: Answer the manager's QUESTION as a governance advisor. Lead with the answer, then the evidence, then a recommended action with an owner. If the question is unrelated to service operations governance, politely decline in one sentence.`,
-  exec_update: `TASK: Draft an executive incident update for city leadership from the "focus" reference incident facts. Use five labelled lines: **Impact**, **Status**, **Recovery plan**, **Decision required**, **Next update**. Preserve any scheduled update or handover time from "latestUpdate" if still applicable to the current stage. Keep facts separate from hypotheses and avoid unsupported recovery times. Under 120 words, then repeat the update in Modern Standard Arabic under "**بالعربية**".`,
-  change_risk: `TASK: Give an independent second opinion on the change in "focus.change". Output: **Verdict** (Go / Go with conditions / Defer / Reject) with one-line rationale; **Top risks** (max 4 bullets referencing data: freeze windows, linked problems/incidents, collisions, backout); **Conditions to proceed** (max 4 bullets); **Who decides** (change authority). Under 170 words.`,
+  exec_update: `TASK: Draft an executive incident update for city leadership from the "focus" reference incident facts, using only evidence available at the selected stage. "decisionTrail" records choices already selected, including alternative outcomes, but never their later result narratives; do not import or invent outcomes from later stages. "latestUpdate" is the latest reference update and "operatingPath" distinguishes an alternative view from a resumed reference response. Use five labelled lines: **Impact**, **Status**, **Recovery plan**, **Decision required**, **Next update**. Preserve any scheduled update or handover time from "latestUpdate" if still applicable to the current stage. Keep facts separate from hypotheses and avoid unsupported recovery times. Under 120 words, then repeat the update in Modern Standard Arabic under "**بالعربية**".`,
+  change_risk: `TASK: Explain the existing recommendation for the selected record in "focus.change". Name its ID and existing verdict. Explain the computed window checks, actual shared dependency and recovery buffer where relevant, and failed backout or other readiness gates. Label the risk score illustrative. Finish with the recorded conditions and accountable change authority. Under 170 words.`,
 };
 
 const json = (obj, status, headers) => new Response(JSON.stringify(obj), { status, headers: { ...headers, "Content-Type": "application/json" } });
 
 function extractText(r) {
-  if (typeof r.output_text === "string") return r.output_text;
+  if (typeof r?.output_text === "string") return r.output_text;
   const parts = [];
-  for (const item of r.output || []) {
-    if (item.type === "message") for (const c of item.content || []) if (c.type === "output_text" && c.text) parts.push(c.text);
+  for (const item of Array.isArray(r?.output) ? r.output : []) {
+    if (item?.type !== "message" || !Array.isArray(item.content)) continue;
+    for (const c of item.content) if (c?.type === "output_text" && typeof c.text === "string") parts.push(c.text);
   }
   return parts.join("\n").trim();
 }
@@ -78,7 +79,11 @@ export default {
     const task = TASKS[body.task];
 
     const question = String(body.question || "").slice(0, 600);
-    const context = JSON.stringify(body.context || {});
+    const scopedTask = body.task === "exec_update" || body.task === "change_risk";
+    if (scopedTask && (!body.context?.focus || typeof body.context.focus !== "object")) {
+      return json({ error: "Selected evidence is required" }, 400, cors);
+    }
+    const context = JSON.stringify(scopedTask ? { focus: body.context.focus } : body.context || {});
     if (context.length > 32000) return json({ error: "Context too large" }, 413, cors);
     const input = `COCKPIT DATA (JSON, the only source of truth):\n${context}\n\n${question ? `QUESTION: ${question}` : "Produce the output for this task now."}`;
     const instructions = `${COMMON}\n\n${task}`;
@@ -89,10 +94,11 @@ export default {
       const j = await r.json().catch(() => ({}));
       if (!r.ok) {
         console.log("openai_error", r.status, j?.error?.code || "", j?.error?.message || "");
-        return json({ error: r.status === 429 ? "AI quota reached. Showing samples." : "AI provider error" }, 502, cors);
+        if (r.status === 429) return json({ error: "AI quota reached. Showing samples." }, 429, cors);
+        return json({ error: "AI provider error" }, 502, cors);
       }
       const text = extractText(j);
-      if (!text) return json({ error: "Empty AI response" }, 502, cors);
+      if (!text.trim()) return json({ code: "invalid_response", error: "Empty or invalid AI response" }, 502, cors);
       return json({ text, model: j.model || env.MODEL }, 200, cors);
     } catch (e) {
       console.log("proxy_error", String(e));

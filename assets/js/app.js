@@ -14,14 +14,14 @@ const ROUTES = {
 };
 
 const TOUR = [
-  { r: "overview", t: "City service health", b: "Review KPI gaps, filter services by status, and open the decisions that need action from service owners and city leadership." },
-  { r: "performance", t: "Supplier SLA and guest experience", b: "Guest Entry has a 96.8% supplier SLA and an experience score of 58. Compare the supplier handoffs and service desk queue to see where to investigate." },
-  { r: "incident", t: "Major incident command", b: "Run the peak-hour guest-entry exercise. Compare containment and recovery options, review the technical handover and track executive updates." },
-  { r: "change", t: "Change risk and release readiness", b: "Check a firmware change against peak windows, shared dependencies and a failed backout gate. The change authority decides." },
-  { r: "problem", t: "Prevent recurrence", b: "Review incident clusters across providers, open a simulated problem record and inspect the verification criteria for corrective actions." },
-  { r: "monitoring", t: "Classify and escalate", b: "Use the priority calculator to see how service impact, urgency and immediate safety exposure determine who responds and when." },
-  { r: "copilot", t: "Prepare a briefing", b: "Ask for a supplier recovery summary, a release risk review or a leadership report grounded in the cockpit data." },
-  { r: "model", t: "Decision rights and controls", b: "Review the service architecture, who can authorise decisions, and the evidence required for security, safety, risk and records controls." },
+  { r: "overview", t: "City service health", q: "Which service gaps need an owner or a leadership decision?", e: "Read the leadership brief", h: "#overview/c-brief" },
+  { r: "performance", t: "Supplier SLA and guest experience", q: "Why does Guest Entry pair 96.8% supplier SLA with a 58/100 experience score?", e: "Compare the service measures", h: "#performance/c-melon" },
+  { r: "incident", t: "Major incident command", q: "What does leadership need to know at the selected incident time?", e: "Open leadership brief", h: "#incident/c-exec" },
+  { r: "change", t: "Change risk and release readiness", q: "Can this change proceed without exposing the guest path?", e: "Inspect change risk and gates", h: "#change/chg-detail" },
+  { r: "problem", t: "Prevent recurrence", q: "Which recurring failures need a problem owner?", e: "Review recurring incidents", h: "#problem/c-clusters" },
+  { r: "monitoring", t: "Classify and escalate", q: "Who owns the response when visitors receive stale arrival information?", e: "Try the Park and Ride exercise", h: "#monitoring/c-mobility" },
+  { r: "copilot", t: "Prepare a briefing", q: "Which evidence supports your next leadership update?", e: "Review the briefing options", h: "#copilot/askq" },
+  { r: "model", t: "Decision rights and controls", q: "Who has authority to accept risk or approve recovery?", e: "Check decision authority", h: "#model/c-rights" },
 ];
 
 const ICONS = {
@@ -79,7 +79,7 @@ function render({ focus = false } = {}) {
   }
   const target = section && document.getElementById(section);
   if (target && main.contains(target)) {
-    target.tabIndex = -1;
+    if (!target.matches("input, select, button, a[href], textarea")) target.tabIndex = -1;
     target.focus({ preventScroll: true });
     target.scrollIntoView({ block: "start" });
   } else if (focus) {
@@ -92,6 +92,7 @@ function goTour(i) {
   const step = TOUR[i];
   const url = new URL(location.href);
   tourIdx = step ? i : -1;
+  tourBtn.innerHTML = step ? "Return to tour" : '<span aria-hidden="true">▶</span> Guided tour';
   tourEl.hidden = !step;
   tourBtn.setAttribute("aria-expanded", String(Boolean(step)));
   if (!step) {
@@ -99,13 +100,17 @@ function goTour(i) {
     history.replaceState(history.state, "", url);
     return;
   }
-  if (!url.searchParams.has("tour")) url.searchParams.set("tour", "");
+  url.searchParams.set("tour", step.r);
   url.hash = step.r;
   history.replaceState(history.state, "", url);
-  tourEl.querySelector(".tstep").textContent = `Guided tour · ${i + 1} of ${TOUR.length}`;
+  tourEl.querySelector(".tstep").textContent = `Citywide synthetic tour · ${i + 1} of ${TOUR.length}`;
   tourEl.querySelector(".tprog").innerHTML = TOUR.map((_, k) => `<i class="${k < i ? "done" : k === i ? "on" : ""}"></i>`).join("");
   tourEl.querySelector(".ttitle").textContent = step.t;
-  tourEl.querySelector(".tbody").textContent = step.b;
+  tourEl.querySelector(".tbody").textContent = step.q;
+  const evidence = tourEl.querySelector(".tevidence");
+  evidence.href = step.h;
+  evidence.textContent = step.e;
+  tourEl.querySelector("[data-t=resume]").hidden = true;
   tourEl.querySelector("[data-t=prev]").disabled = i === 0;
   tourEl.querySelector("[data-t=next]").textContent = i === TOUR.length - 1 ? "Finish" : "Next →";
   render();
@@ -113,12 +118,11 @@ function goTour(i) {
 }
 
 window.addEventListener("hashchange", () => {
-  if (tourIdx >= 0) goTour(-1);
   render({ focus: true });
-});
-document.addEventListener("click", e => {
-  const link = e.target.closest('a[href^="#"]');
-  if (!e.defaultPrevented && link && tourIdx >= 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) goTour(-1);
+  if (tourIdx >= 0) {
+    const { key, section } = routeFromHash();
+    tourEl.querySelector("[data-t=resume]").hidden = key === TOUR[tourIdx].r && !section;
+  }
 });
 document.querySelector(".skip").addEventListener("click", e => {
   e.preventDefault();
@@ -127,7 +131,7 @@ document.querySelector(".skip").addEventListener("click", e => {
 tourBtn.setAttribute("aria-controls", "tour");
 tourBtn.setAttribute("aria-expanded", "false");
 tourBtn.addEventListener("click", () => {
-  goTour(0);
+  goTour(tourIdx >= 0 ? tourIdx : 0);
   tourEl.querySelector("[data-t=next]").focus({ preventScroll: true });
 });
 function endTour() {
@@ -135,6 +139,10 @@ function endTour() {
   tourBtn.focus({ preventScroll: true });
 }
 tourEl.querySelector("[data-t=next]").addEventListener("click", () => tourIdx === TOUR.length - 1 ? endTour() : goTour(tourIdx + 1));
+tourEl.querySelector("[data-t=resume]").addEventListener("click", () => {
+  goTour(tourIdx);
+  tourEl.querySelector(".tevidence").focus({ preventScroll: true });
+});
 tourEl.querySelector("[data-t=prev]").addEventListener("click", () => {
   goTour(tourIdx - 1);
   if (tourIdx === 0) tourEl.querySelector("[data-t=next]").focus({ preventScroll: true });
@@ -146,13 +154,20 @@ tourEl.querySelector("[data-t=close]").addEventListener("click", endTour);
 const badge = document.getElementById("aiBadge");
 const paintBadge = () => {
   badge.className = "badge " + (aiState.live ? "live" : "off");
-  badge.textContent = aiState.live === null ? "AI · checking" : aiState.live ? "AI · connected" : "AI · offline samples";
-  badge.title = aiState.live ? "The AI proxy is reachable. Drafts are generated on request." : "Pre-generated samples are available.";
+  badge.textContent = aiState.live === null ? "AI · checking" : aiState.live ? (aiState.status === "inference" ? "AI · live draft verified" : "AI · proxy reachable") : "AI · offline samples";
+  badge.title = aiState.detail;
 };
 document.addEventListener("ai-state", paintBadge);
 paintBadge();
 probe();
 
 if (new URLSearchParams(location.search).has("tour")) {
-  goTour(Math.max(0, TOUR.findIndex(step => step.r === routeFromHash().key)));
+  const requested = new URL(location.href);
+  const station = requested.searchParams.get("tour") || routeFromHash().key;
+  goTour(Math.max(0, TOUR.findIndex(step => step.r === station)));
+  if (requested.hash && requested.hash !== location.hash) {
+    history.replaceState(history.state, "", requested);
+    render({ focus: true });
+    tourEl.querySelector("[data-t=resume]").hidden = false;
+  }
 } else render();

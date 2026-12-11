@@ -47,11 +47,11 @@ export const VERTICALS = [
 ];
 
 export const CITY_CONTEXT = [
-  { domain: "Entertainment", public: "Six Flags Qiddiya City and Aquarabia", example: "Guest entry, payments and venue OT. Venue Ops owns safe fallback when digital validation fails." },
-  { domain: "Sport & motorsport", public: "Prince Mohammed bin Salman Stadium, Speed Park Track and golf", example: "Ticketing and venue connectivity. Align change windows with event calendars and venue readiness." },
-  { domain: "Gaming & culture", public: "Gaming & Esports District and PlayMaker Studios", example: "Arena connectivity and production access. Give event-impacting failures named cross-provider owners." },
-  { domain: "Mobility & districts", public: "Park and Ride, city bus, homes, hotels and retail", example: "Arrival information and tenant service requests. Route stale transit data to Mobility Ops and coordinate desk handoffs." },
-  { domain: "Shared digital operations", public: "Intelligent Command Centre and announced Google Cloud collaboration", example: "Map ICT and OT dependencies to services in the proposed CMDB. Escalate correlated alerts by business impact." },
+  { domain: "Entertainment", public: "Official city page reviewed 11 Dec 2026 · Now Open: Six Flags Qiddiya City and Aquarabia.", example: "Guest entry, payments and venue OT. Venue Ops owns safe fallback when digital validation fails." },
+  { domain: "Sport & motorsport", public: "Official city page reviewed 11 Dec 2026 · Now Open: National Golf Club. Future destination: Speed Park Track.", example: "Ticketing and venue connectivity. Align change windows with event calendars and venue readiness." },
+  { domain: "Gaming & culture", public: "Official city page reviewed 11 Dec 2026 · Now Open: PlayMaker Studios. Future destination: Gaming & Esports District.", example: "Arena connectivity and production access. Give event-impacting failures named cross-provider owners." },
+  { domain: "Mobility & districts", public: "Official QIC announcement reviewed 11 Dec 2026 · QIC announced a Google Transit partnership, with Park and Ride connecting parking to Six Flags Qiddiya City and Aquarabia. Real-time transit data is rolling out progressively; no live feed is used here.", example: "Arrival information and tenant service requests. Route stale transit data to Mobility Ops and coordinate desk handoffs." },
+  { domain: "Shared digital operations", public: "Official QIC announcement reviewed 11 Dec 2026 · QIC announced its Intelligent Command Centre with Deloitte.", example: "Map ICT and OT dependencies to services in the proposed CMDB. Escalate correlated alerts by business impact." },
 ];
 
 export const SERVICE_LEVELS = [
@@ -65,7 +65,7 @@ export const DESK = {
   fulfilled: 184, met: 171, open: 36, overdue: 7, target: 95,
   queues: [
     ["Fulfil a catalog request", "RITM-55104 · 24 POS terminals for a new F&B outlet", "Gamma fulfils; Delta accepts the network task", "8 business-hour fulfilment target · 6h 10m left. Desk escalates when the dependent task misses its OLA."],
-    ["Restore an interrupted service", "INC-88213 · Guest Wi-Fi roaming, Zone C", "Alpha owns restoration and coordinates the Delta handoff", "P2 · 1h 40m to SLA. Desk keeps one resolver owner and raises a problem candidate for recurrence."],
+    ["Restore an interrupted service", "INC-88213 · Guest Wi-Fi roaming, Zone C", "Alpha owns restoration and coordinates the Delta handoff", "P2 · 1h 40m to SLA. Desk keeps one resolver owner and tracks recurring faults in Problem management."],
     ["Escalate critical impact", "INC-88302 · Guest entry at peak", "Incident Commander owns the bridge; Desk links child tickets", "P1 · escalate immediately on service impact. Use one status message for guests and field teams."],
   ],
 };
@@ -80,7 +80,7 @@ export const CONTROL_EVIDENCE = [
 export const DECISIONS = [
   { id: "D1", title: "Defer CHG-24817 (gateway firmware) out of Saturday evening peak", why: "Sample risk score 86/100. The change touches a CI behind 14 repeat incidents, lacks a tested backout and conflicts with CHG-24822.", owner: "Change Authority", due: "11 Dec · 16:00 AST", link: "#change/chg-detail", severity: "critical" },
   { id: "D2", title: "Place MSP Delta (Smart Systems & OT) on a formal service recovery plan", why: "SLA 95.8% meets target. OLA 84.1%, 2.6 reassignments per resolved incident and guest-entry XLA 58 warrant review.", owner: "Vertical Owner + Procurement", due: "This week", link: "#performance/c-msp", severity: "serious" },
-  { id: "D3", title: "Fund OT dependency mapping sprint (CMDB coverage 61%)", why: "22% of measured alerts lack service context, which can slow impact assessment.", owner: "Head of City Ops", due: "Next steering", link: "#monitoring/c-pm", severity: "warning" },
+  { id: "D3", title: "Fund a guest-entry OT dependency mapping sprint", why: "61% of critical services are mapped end to end against the 100% Tier-1 target. Guest entry depends on OT access gateways, so mapping that path is the proposed first priority.", owner: "Head of City Ops", due: "Next steering", link: "#monitoring/c-mapping", severity: "warning" },
   { id: "D4", title: "Promote 'Wi-Fi roaming drops, Zone C' to a problem record", why: "The sample cluster groups 11 incidents across 3 weeks. A problem owner is needed.", owner: "Problem Manager", due: "12 Dec", link: "#problem/c-clusters", severity: "warning" },
 ];
 
@@ -317,17 +317,47 @@ export const CLUSTERS = [
     hypothesis: "The policy change was not communicated. A self-service guide fixes most cases.", recordExists: true },
 ];
 
+// Page-session promotions: navigation retains them; reloading restores the dated snapshot.
+const promotedProblems = new Set();
+export const isPromoted = id => promotedProblems.has(id);
+function sessionCluster(c) {
+  return isPromoted(c.id) ? { ...c, state: "Problem · RCA pending", recordExists: true } : c;
+}
+export const currentClusters = () => CLUSTERS.map(sessionCluster);
+export function promoteProblem(id) {
+  const c = CLUSTERS.find(item => item.id === id);
+  if (!c || c.recordExists || isPromoted(id)) return null;
+  promotedProblems.add(id);
+  return sessionCluster(c);
+}
+export function currentDecisions() {
+  const wifi = CLUSTERS.find(c => c.id === "CAND-07");
+  if (!isPromoted(wifi.id)) return DECISIONS;
+  return DECISIONS.map(d => d.id === "D4" ? {
+    ...d, title: `${wifi.problemId} created for Wi-Fi roaming drops, Zone C`,
+    why: `${wifi.owner} owns the investigation of ${wifi.incidents} linked incidents.`,
+    owner: wifi.owner, due: "Completed this session", severity: "good", resolved: true,
+  } : d);
+}
+
+const wholeDays = (from, to) => Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / 86400000);
+export function capaMetrics(c, asOf = SNAPSHOT_DATE) {
+  return {
+    age: wholeDays(c.opened, asOf),
+    overdueDays: c.status === "Closed" ? 0 : Math.max(0, wholeDays(c.dueDate, asOf)),
+  };
+}
 export const CAPAS = [
-  { id: "CAPA-311", action: "Add 'OT session dependency' gate to change risk model", owner: "Change Manager", due: "19 Dec", age: 1, status: "Open", eff: "Pending" },
-  { id: "CAPA-312", action: "Gateway firmware fix + session table sizing (OEM)", owner: "MSP Delta", due: "16 Jan", age: 1, status: "Open", eff: "Pending" },
-  { id: "CAPA-313", action: "Map gateway → firewall → app relationships in CMDB", owner: "Configuration Mgr", due: "09 Jan", age: 1, status: "Open", eff: "Pending" },
-  { id: "CAPA-298", action: "Wi-Fi capacity re-plan for event zones", owner: "MSP Alpha", due: "28 Nov", age: 44, status: "Overdue", eff: "Not started" },
-  { id: "CAPA-291", action: "POS offline-mode runbook for all outlets", owner: "MSP Gamma", due: "21 Nov", age: 52, status: "Overdue", eff: "Not started" },
-  { id: "CAPA-285", action: "Service desk P1 recognition script", owner: "MSP Zeta", due: "14 Nov", age: 61, status: "Overdue", eff: "Not started" },
-  { id: "CAPA-277", action: "Joint Alpha/Delta escalation OLA (30 min)", owner: "Service Perf Lead", due: "07 Nov", age: 66, status: "Overdue", eff: "Not started" },
-  { id: "CAPA-262", action: "BMS feed buffer increase", owner: "MSP Delta", due: "24 Oct", age: 80, status: "Closed", eff: "Effective, 0 repeats in 45 days" },
-  { id: "CAPA-255", action: "Ticketing API autoscaling threshold", owner: "MSP Gamma", due: "17 Oct", age: 87, status: "Closed", eff: "Effective, p95 -38%" },
-];
+  { id: "CAPA-311", action: "Add 'OT session dependency' gate to change risk model", owner: "Change Manager", opened: "2026-12-10", dueDate: "2026-12-19", status: "Open", eff: "Pending" },
+  { id: "CAPA-312", action: "Gateway firmware fix + session table sizing (OEM)", owner: "MSP Delta", opened: "2026-12-10", dueDate: "2027-01-16", status: "Open", eff: "Pending" },
+  { id: "CAPA-313", action: "Map gateway → firewall → app relationships in CMDB", owner: "Configuration Mgr", opened: "2026-12-10", dueDate: "2027-01-09", status: "Open", eff: "Pending" },
+  { id: "CAPA-298", action: "Wi-Fi capacity re-plan for event zones", owner: "MSP Alpha", opened: "2026-10-28", dueDate: "2026-11-28", status: "Overdue", eff: "Not started" },
+  { id: "CAPA-291", action: "POS offline-mode runbook for all outlets", owner: "MSP Gamma", opened: "2026-10-20", dueDate: "2026-11-21", status: "Overdue", eff: "Not started" },
+  { id: "CAPA-285", action: "Service desk P1 recognition script", owner: "MSP Zeta", opened: "2026-10-11", dueDate: "2026-11-14", status: "Overdue", eff: "Not started" },
+  { id: "CAPA-277", action: "Joint Alpha/Delta escalation OLA (30 min)", owner: "Service Perf Lead", opened: "2026-10-06", dueDate: "2026-11-07", status: "Overdue", eff: "Not started" },
+  { id: "CAPA-262", action: "BMS feed buffer increase", owner: "MSP Delta", opened: "2026-09-22", dueDate: "2026-10-24", status: "Closed", eff: "Effective, 0 repeats in 45 days" },
+  { id: "CAPA-255", action: "Ticketing API autoscaling threshold", owner: "MSP Gamma", opened: "2026-09-15", dueDate: "2026-10-17", status: "Closed", eff: "Effective, p95 -38%" },
+].map(c => ({ ...c, ...capaMetrics(c) }));
 
 export const REPEAT_TREND = [6, 5, 7, 6, 8, 7, 9, 8, 10, 9, 12, 11];
 export const OVERDUE_CAPAS = CAPAS.filter(c => c.status === "Overdue").length;
@@ -337,18 +367,20 @@ export const CAPA_AGING = ageBands.map(([min, max, b]) => ({
 }));
 
 // ---------- Signal to incident ----------
-export const FUNNEL = [
-  { stage: "Monitoring events", n: 1284000, note: "Across infrastructure, applications, security and OT/IoT sources (ICC)" },
-  { stage: "Correlated alerts", n: 18420, note: "After de-duplication and correlation (98.6% noise removed)" },
-  { stage: "Incidents", n: 1240, note: "Alerts and user reports that need action" },
-  { stage: "P2 (High)", n: 46, note: "Material degradation or multi-site" },
-  { stage: "P1 (Critical)", n: 3, note: "Major incident governance activated" },
+export const SIGNAL_COUNTS = [
+  { stage: "Monitoring events", n: 1284000, note: "Raw event count across infrastructure, applications, security and OT/IoT sources (ICC), 30 days" },
+  { stage: "Correlated alerts", n: 18420, note: "98.6% fewer records after correlation: 1,284,000 events reduced to 18,420 alerts" },
+  { stage: "Incidents", n: 1240, note: "Correlated alerts and user reports entering incident intake; the severity groups below are included in this total" },
+];
+export const INCIDENT_SEVERITIES = [
+  { stage: "P2 (High)", n: 46, note: "High priority within the incident total" },
+  { stage: "P1 (Critical)", n: 3, note: "Critical priority within the incident total; major incident governance activated" },
 ];
 
 export const SIGNAL_KPIS = [
   { label: "Alert → P1 declared (median)", value: "7 min", target: "≤ 10 min", status: "good" },
   { label: "Alerts with service context", value: "78%", target: "≥ 95%", status: "serious" },
-  { label: "Critical services mapped end-to-end", value: "61%", target: "100% Tier-1", status: "serious" },
+  { anchor: "c-mapping", label: "Critical services mapped end-to-end", value: "61%", target: "100% Tier-1", status: "serious", note: "Definition: share of critical services with an end-to-end service map, not coverage of every OT asset. Guest entry depends on OT access gateways, so mapping that path is the proposed first priority." },
   { label: "P1s with exec update ≤ 15 min", value: "3 / 3", target: "100%", status: "good" },
 ];
 
@@ -375,19 +407,22 @@ export const CONTROL_INDEX = [
   { area: "Report to leadership on health, major incidents, change risk and problems", where: "Leadership brief", link: "#overview/c-brief" },
   { area: "ServiceNow ITSM, CMDB & Performance Analytics", where: "Reference architecture", link: "#model/c-arch" },
   { area: "Smart city / OT dependencies", where: "Incident dependency map", link: "#incident/c-deps" },
-  { area: "Security, health & safety, risk and records management", where: "Governance control evidence", link: "#model/c-controls" },
+  { area: "Security, health & safety, risk and records management", where: "Proposed governance controls", link: "#model/c-controls" },
 ];
 
 // Compact snapshot handed to the AI as its only source of truth.
 export function snapshot() {
   return {
-    note: `Synthetic data as of ${SNAPSHOT_DATE}. The P1 walkthrough illustrates the reference response. Public context names destinations and announced capabilities only.`,
+    note: `Synthetic dated metrics as of ${SNAPSHOT_DATE}. Page-session promotions are listed separately and reset on reload. The P1 walkthrough illustrates the reference response. Public context names destinations and announced capabilities only.`,
     kpis: KPIS.map(k => ({ kpi: k.label, value: k.value + k.unit, target: k.target, onTarget: k.good, last12w: k.trend })),
     serviceHealth: VERTICALS.map(v => ({ vertical: v.name, notGood: v.services.filter(s => s.status !== "good").map(s => `${s.name}:${s.status}`) })),
-    decisionsRequired: DECISIONS.map(d => ({ title: d.title, why: d.why, owner: d.owner, due: d.due })),
+    decisionsRequired: currentDecisions().filter(d => !d.resolved).map(d => ({ id: d.id, title: d.title, why: d.why, owner: d.owner, due: d.due })),
+    sessionDecisions: currentDecisions().filter(d => d.resolved).map(d => ({ id: d.id, title: d.title, owner: d.owner, status: "Completed this page session" })),
     msps: MSPS.map(m => ({ msp: m.name, scope: m.scope, slaPct: m.sla, olaPct: m.ola, breaches30d: m.breaches, pingPongIndex: m.pingpong, p2MttrHours: m.mttr, xla: m.xla })),
     watermelon: WATERMELON.map(w => ({ service: w.service, supplierSlaPct: w.sla, experienceXla: w.xla })),
-    topHandoffs: "Delta→Alpha 41, Alpha→Delta 38, Zeta→Gamma 29, Zeta→Alpha 22, Gamma→Beta 17 (30 days)",
+    watermelonDefinition: "Business-service scope, last 30 days: weighted supplier SLA attainment (%) versus end-to-end experience index (0-100). Ticket-level attribution requires ticket-level evidence.",
+    topHandoffs: "Alpha→Delta 38 plus Delta→Alpha 41 = 79 cross-provider reassignment events; Zeta→Gamma 29, Zeta→Alpha 22, Gamma→Beta 17 (30 days)",
+    handoffDefinition: "The 79 Alpha/Delta events span business services over 30 days; they are not unique tickets or a Guest Entry-only total. One ticket can contribute multiple events. Ticket-level attribution requires ticket-level evidence, including assignment history and service records.",
     breachRisk24h: BREACH_RISK.map(b => ({ ref: b.ref, title: b.title, msp: b.msp, probability: b.prob, timeLeft: b.left, drivers: b.drivers })),
     desk: DESK,
     serviceLevelDefinitions: SERVICE_LEVELS,
@@ -397,8 +432,11 @@ export function snapshot() {
     freezes: FREEZES.map(f => f.label),
     upcomingChanges: CHANGES.map(c => ({ id: c.id, title: c.title, msp: c.msp, when: c.when, window: changeWindow(c), riskScore: c.risk, drivers: c.drivers, recommendation: c.rec })),
     changeSuccessLast12w: CHANGE_TREND.success, changeInducedIncidentsLast12w: CHANGE_TREND.induced,
-    problemClusters: CLUSTERS.map(c => ({ id: c.id, title: c.title, incidents: c.incidents, windowDays: c.days, msps: c.msps, state: c.state, hypothesis: c.hypothesis })),
-    capas: CAPAS.map(c => ({ id: c.id, action: c.action, owner: c.owner, due: c.due, status: c.status, effectiveness: c.eff })),
-    signal: { funnel: FUNNEL.map(f => `${f.stage}: ${f.n}`), kpis: SIGNAL_KPIS.map(k => `${k.label} ${k.value} (target ${k.target})`) },
+    problemClusters: currentClusters().map(c => ({ id: c.id, problemId: isPromoted(c.id) ? c.problemId : undefined, title: c.title, incidents: c.incidents, windowDays: c.days, msps: c.msps, owner: isPromoted(c.id) ? c.owner : undefined, state: c.state, recordExists: c.recordExists, hypothesis: c.hypothesis })),
+    capas: CAPAS.map(c => ({ id: c.id, action: c.action, owner: c.owner, opened: c.opened, dueDate: c.dueDate, daysSinceOpening: c.age, daysCurrentlyPastDue: c.overdueDays, snapshot: SNAPSHOT_DATE, status: c.status, effectiveness: c.eff })),
+    signal: {
+      periodDays: 30, intake: SIGNAL_COUNTS, severityGroupsWithinIncidents: INCIDENT_SEVERITIES,
+      kpis: SIGNAL_KPIS.map(k => `${k.label} ${k.value} (target ${k.target})`),
+    },
   };
 }
