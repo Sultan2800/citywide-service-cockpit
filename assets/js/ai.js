@@ -1,0 +1,99 @@
+// AI layer. The browser never holds an API key: requests go to a locked-down proxy (Cloudflare Worker)
+// that adds the key server-side, fixes the system prompt per task and rate-limits callers.
+// If the proxy is unreachable, the cockpit falls back to pre-generated outputs (clearly labelled).
+import { AI_ENDPOINT } from "./config.js";
+import { snapshot } from "./data.js";
+
+export const aiState = { live: null }; // null = unknown, true/false after first probe
+
+export async function probe() {
+  if (!AI_ENDPOINT) { aiState.live = false; return false; }
+  try {
+    const r = await fetch(AI_ENDPOINT + "/health", { method: "GET" });
+    aiState.live = r.ok;
+  } catch { aiState.live = false; }
+  document.dispatchEvent(new CustomEvent("ai-state"));
+  return aiState.live;
+}
+
+export async function ask(task, { question = "", focus = null } = {}) {
+  if (!AI_ENDPOINT) throw new Error("offline");
+  const body = { task, question: String(question).slice(0, 600), context: { ...snapshot(), focus } };
+  const ctl = new AbortController(); const timer = setTimeout(() => ctl.abort(), 45000);
+  try {
+    const r = await fetch(AI_ENDPOINT + "/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal });
+    const j = await r.json().catch(() => ({}));
+    if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    return j.text;
+  } finally { clearTimeout(timer); }
+}
+
+// Very small, safe markdown → HTML (bold, bullets, headings, paragraphs).
+export function md(s) {
+  const esc = s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+  const lines = esc.split(/\r?\n/);
+  let out = "", inList = false;
+  for (let line of lines) {
+    line = line.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
+    if (/^\s*[-*•]\s+/.test(line)) { if (!inList) { out += "<ul>"; inList = true; } out += `<li>${line.replace(/^\s*[-*•]\s+/, "")}</li>`; continue; }
+    if (/^\s*\d+[.)]\s+/.test(line)) { if (!inList) { out += "<ul class='num'>"; inList = true; } out += `<li>${line.replace(/^\s*\d+[.)]\s+/, "")}</li>`; continue; }
+    if (inList) { out += "</ul>"; inList = false; }
+    if (/^#{1,4}\s+/.test(line)) { out += `<h4>${line.replace(/^#{1,4}\s+/, "")}</h4>`; continue; }
+    if (line.trim()) out += `<p>${line}</p>`;
+  }
+  if (inList) out += "</ul>";
+  return out;
+}
+
+// ---------- Pre-generated outputs (offline mode) ----------
+export const FALLBACK = {
+  brief: `**Service health: amber.** Availability is on target at 99.93%, but SLA attainment (94.1%) has been below 95% for 6 of the last 7 weeks, and the experience index (71) is under target.
+
+**Three things leadership should know**
+- **Guest entry is a watermelon.** Supplier SLAs show 96.8% while guest experience scores 58. Most of the problem sits in handoffs between Delta (OT) and Alpha (network): 79 reassignments in 30 days.
+- **Change risk is rising.** Change success fell from 97.8% to 95.9% and change-induced incidents went from 1 to 4 a week. CHG-24817 is scheduled into Saturday-evening peak with an untested backout.
+- **Recurrence is concentrated.** 64% of repeat incidents come from two fault families (gateway sessions and Zone C Wi-Fi), and 4 CAPAs are overdue by more than 30 days.
+
+**Decisions required**
+1. Defer CHG-24817 to Tue 02:00 (Change Authority, today).
+2. Put MSP Delta on a formal service recovery plan (this week).
+3. Fund a 4-week OT dependency-mapping sprint (next steering).`,
+
+  copilot: {
+    "What are the top 3 service risks this week?": `**1. Saturday-evening change into the guest-entry path (CHG-24817, risk 86).** It touches the gateway CIs behind 14 repeat incidents, has an untested backout, and collides with CHG-24822. **Action:** defer to Tue 15 Dec 02:00 with a tested backout.
+
+**2. Guest Wi-Fi Zone C (INC-88213, 82% breach probability in 24h).** It has been reassigned 3 times between Alpha and Delta, and 11 similar incidents show it is a problem, not a one-off. **Action:** raise a problem record and name a single owner today.
+
+**3. Payment latency after 21:00 (9 incidents in 30 days).** This hits revenue at peak and a third-party provider is in the path. **Action:** ask Gamma to coordinate an evening load test with the payment provider before the New Year's Eve freeze.`,
+    "Which MSP needs a formal recovery plan, and why?": `**MSP Delta (Smart Systems & OT).**
+- The contract view looks fine: SLA is 95.8%, within 0.2 pts of target.
+- The outcome view does not: OLA is **84.1%** (lowest), the ping-pong index is **2.6** (highest; Delta↔Alpha reassignments total 79 in 30 days), P2 MTTR is **5.2 h** (slowest), and XLA is **61** (lowest).
+- Delta's CIs sit behind the P1 and PRB-0142.
+
+**Recommended plan:** a joint Alpha/Delta escalation OLA (30 min), named resolver ownership for gateway incidents, the firmware fix by 16 Jan, and a weekly recovery review with exit criteria (OLA ≥ 92%, ping-pong ≤ 1.5, XLA ≥ 70 for 4 consecutive weeks).`,
+    "Is CHG-24817 safe to run on Saturday?": `**No. Recommendation: defer.**
+- **Business window:** Saturday 18:00 sits inside the standing peak freeze (Fri/Sat 16:00-24:00).
+- **History:** the target CIs are linked to PRB-0142 (14 incidents in 60 days), and 3 of 5 similar firmware changes caused incidents.
+- **Backout:** not tested. That is a hard gate failure.
+- **Collision:** CHG-24822 changes the shared edge firewall the same night.
+
+**Re-plan for Tue 15 Dec 02:00-05:00** with a tested backout, a Delta engineer on site, Venue Ops sign-off and a 30-minute post-change monitoring hold.`,
+    "Draft the monthly leadership report": `**City Service Performance: December (to date)**
+
+**Headline:** services are available, but the experience and change-risk signals are trending the wrong way. Three decisions are needed.
+
+**Service health:** availability 99.93% (target ≥ 99.90%) ✓ · SLA attainment 94.1% (≥ 95%) ✗ · experience index 71 (≥ 75) ✗ · P1 median restore 84 min (≤ 120) ✓
+
+**Major incidents:** 1 P1 (guest entry, Theme Park East). Declared in 3 min, contained in 25 min, restored in 48 min. Cause: a firewall change interacting with a known gateway weakness. PIR and 3 CAPAs are in progress.
+
+**Change:** success rate 95.9% (target 97%). Change-induced incidents rose to 4 a week. New control: an OT-session dependency gate in the change risk assessment.
+
+**Problems:** two fault families drive 64% of repeat incidents. 4 CAPAs are overdue by more than 30 days and have been escalated to MSP account leads.
+
+**Decisions requested:** (1) defer CHG-24817 · (2) Delta recovery plan · (3) fund the OT dependency-mapping sprint.`,
+  },
+
+  exec_update: null, // simulation uses its own pre-written updates
+};
+
+export const SUGGESTED = Object.keys(FALLBACK.copilot);

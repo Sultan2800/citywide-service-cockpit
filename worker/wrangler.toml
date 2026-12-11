@@ -1,0 +1,32 @@
+name = "cockpit-ai-proxy"
+main = "src/index.js"
+compatibility_date = "2026-12-01"
+workers_dev = true
+
+[vars]
+MODEL = "gpt-6-luna"
+REASONING = "low"
+MAX_OUTPUT_TOKENS = "1200"
+# Comma-separated list of origins allowed to call the proxy.
+ALLOWED_ORIGINS = "https://sultan2800.github.io,http://localhost:8137"
+
+# Per-visitor limit: 6 AI calls per minute per IP (per Cloudflare location).
+[[ratelimits]]
+name = "RL_IP"
+namespace_id = "7101"
+
+  [ratelimits.simple]
+  limit = 6
+  period = 60
+
+# Global limit: 40 AI calls per minute across all visitors.
+[[ratelimits]]
+name = "RL_GLOBAL"
+namespace_id = "7102"
+
+  [ratelimits.simple]
+  limit = 40
+  period = 60
+
+# The OpenAI key is NOT stored here. Set it as a secret:
+#   npx wrangler secret put OPENAI_API_KEY
