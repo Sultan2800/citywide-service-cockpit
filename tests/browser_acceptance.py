@@ -267,10 +267,13 @@ class CockpitAcceptance(unittest.TestCase):
         self.page.route("https://static.cloudflareinsights.com/**", capture_beacon)
         self.page.goto(published + "#overview")
         self.page.locator("main h1").wait_for()
-        expect(self.page.locator('script[src^="https://static.cloudflareinsights.com/beacon.min.js?token="]')).to_have_count(1)
+        script = self.page.locator('script[src="https://static.cloudflareinsights.com/beacon.min.js"]')
+        expect(script).to_have_count(1)
+        # The beacon reads its token only from data-cf-beacon; a ?token= query loads but sends nothing.
+        config = json.loads(script.get_attribute("data-cf-beacon"))
+        self.assertRegex(config["token"], r"^[0-9a-f]{32}$")
         self.page.wait_for_timeout(300)
-        self.assertEqual(len(beacons), 1, "the published host loads the beacon once")
-        self.assertRegex(beacons[0], r"^https://static\.cloudflareinsights\.com/beacon\.min\.js\?token=[0-9a-f]{20,}$")
+        self.assertEqual(beacons, ["https://static.cloudflareinsights.com/beacon.min.js"], "the published host loads the beacon once")
 
     def test_record_ids_stay_on_one_line(self):
         # At 360px these identifiers used to break after the hyphen, e.g. "(PRB-" / "0142)".

@@ -201,7 +201,9 @@ const ANALYTICS = { host: "sultan2800.github.io", token: "ccf0258089374014b47087
 if (ANALYTICS.token && location.hostname === ANALYTICS.host) {
   const beacon = document.createElement("script");
   beacon.type = "module";
-  beacon.src = `https://static.cloudflareinsights.com/beacon.min.js?token=${encodeURIComponent(ANALYTICS.token)}`;
+  // The site token goes in data-cf-beacon, as in Cloudflare's snippet; a ?token= query loads but sends nothing.
+  beacon.src = "https://static.cloudflareinsights.com/beacon.min.js";
+  beacon.dataset.cfBeacon = JSON.stringify({ token: ANALYTICS.token });
   document.head.append(beacon);
 }
 
