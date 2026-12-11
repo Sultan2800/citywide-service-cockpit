@@ -46,6 +46,7 @@ button.small { padding: 4px 10px; font-size: 12px; }
 .brand svg { flex: none; }
 .bname { font-family: var(--font-display); font-weight: 650; font-size: 15.5px; letter-spacing: -.01em; line-height: 1.2; }
 .bsub { color: var(--ink-3); font-size: 11.5px; letter-spacing: .02em; }
+.bby b { color: var(--ink-2); font-weight: 600; }
 .tright { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; }
 .snap { font-size: 12px; color: var(--ink-2); padding: 4px 10px; border-radius: 999px; border: 1px solid var(--border); white-space: nowrap; }
 .snap b { color: var(--ink); font-weight: 600; }
@@ -66,7 +67,14 @@ button.small { padding: 4px 10px; font-size: 12px; }
 .nav a[aria-current="page"] { background: linear-gradient(90deg, rgba(51,140,237,.18), rgba(51,140,237,.05)); color: #fff; }
 .nav a[aria-current="page"] svg { color: var(--accent-2); }
 .nav a[aria-current="page"]::before { content: ""; position: absolute; left: -12px; top: 7px; bottom: 7px; width: 3px; border-radius: 0 3px 3px 0; background: var(--accent); }
-.nfoot { margin-top: auto; padding: 14px 10px 0; border-top: 1px solid var(--border); font-size: 11.5px; line-height: 1.5; color: var(--ink-3); }
+.ndev { margin-top: auto; display: flex; gap: 10px; align-items: flex-start; padding: 12px 10px; border: 1px solid var(--border); border-radius: 12px; background: var(--surface); font-size: 11.5px; line-height: 1.5; }
+.ndev .dav { flex: none; display: grid; place-items: center; width: 30px; height: 30px; border-radius: 50%; background: linear-gradient(135deg, #1b2a3d, #24476e); color: var(--accent-2); font-weight: 700; font-size: 11.5px; letter-spacing: .02em; }
+.ndev .dname { color: var(--ink); font-weight: 600; font-size: 12.5px; line-height: 1.3; }
+.ndev .drole { color: var(--ink-3); margin-bottom: 5px; }
+.ndev > div { min-width: 0; }
+.nav .ndev a { display: block; padding: 1px 0; border-radius: 4px; color: var(--accent-2); font-size: 11.5px; font-weight: 500; white-space: normal; overflow-wrap: anywhere; }
+.nav .ndev a:hover { background: none; color: var(--ink); text-decoration: underline; text-underline-offset: 3px; }
+.nfoot { margin-top: 12px; padding: 14px 10px 0; border-top: 1px solid var(--border); font-size: 11.5px; line-height: 1.5; color: var(--ink-3); }
 .nfoot .dot { display: inline-block; width: 7px; height: 7px; border-radius: 50%; background: var(--warning); margin-right: 7px; }
 .content { min-width: 0; display: flex; flex-direction: column; min-height: calc(100vh - var(--top)); }
 
@@ -440,6 +448,9 @@ tr.sel.active td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 
 .foot { display: block; width: 100%; max-width: 1340px; margin: auto auto 0; padding: 18px 32px 32px; color: var(--ink-3); font-size: 12px; }
 .foot p { margin: 0; padding-top: 16px; border-top: 1px solid var(--border); }
+.foot .fdev { display: flex; flex-wrap: wrap; align-items: center; gap: 4px 18px; padding-top: 16px; border-top: 1px solid var(--border); color: var(--ink-2); font-size: 12.5px; }
+.foot .fdev b { color: var(--ink); }
+.foot .fdev + p { border-top: 0; padding-top: 6px; }
 
 /* Narrower screens: sidebar becomes a horizontal strip */
 @media (max-width: 1099px) {
@@ -447,7 +458,7 @@ tr.sel.active td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
   .topbar { position: static; }
   .shell { display: block; }
   .nav { position: sticky; top: 0; z-index: 20; height: auto; flex-direction: row; align-items: center; gap: 4px; overflow-x: auto; padding: 8px 16px; border-right: 0; border-bottom: 1px solid var(--border); background: rgba(11,12,15,.92); backdrop-filter: blur(8px); }
-  .ngroup, .nfoot { display: none; }
+  .ngroup, .nfoot, .ndev { display: none; }
   .nav a { padding: 7px 11px; gap: 8px; }
   .nav a svg { width: 16px; height: 16px; }
   .nav a[aria-current="page"] { background: var(--surface-3); box-shadow: inset 0 -2px 0 var(--accent); }
@@ -457,7 +468,7 @@ tr.sel.active td:first-child { box-shadow: inset 3px 0 0 var(--accent); }
 @media (max-width: 640px) {
   main { padding: 4px 14px 32px; }
   .topbar { padding: 10px 14px; }
-  .bsub, .snap { display: none; }
+  .btag, .snap { display: none; }
   .tright { gap: 6px; }
   .badge { padding: 3px 8px; font-size: 11px; }
   #tourBtn { padding: 6px 12px; font-size: 13px; }

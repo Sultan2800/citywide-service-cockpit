@@ -38,6 +38,7 @@ const GROUPS = [["Command", ["overview", "performance", "incident"]], ["Assuranc
 const nav = document.getElementById("nav");
 nav.innerHTML = GROUPS.map(([group, keys]) => `<p class="ngroup">${group}</p>` + keys.map(k =>
   `<a href="#${k}" data-r="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg><span>${ROUTES[k].label}</span></a>`).join("")).join("")
+  + '<div class="ndev"><span class="dav" aria-hidden="true">SA</span><div><div class="dname">Eng. Sultan Albuqami</div><div class="drole">Designer &amp; developer</div><a href="mailto:sultan_mutep@hotmail.com">sultan_mutep@hotmail.com</a><a href="tel:+966553112800" dir="ltr">055 311 2800</a></div></div>'
   + '<div class="nfoot"><span class="dot" aria-hidden="true"></span>Synthetic operating data<br>for illustration only</div>';
 const main = document.getElementById("view");
 const tourEl = document.getElementById("tour");

@@ -2,6 +2,8 @@
 
 An independent operations workspace for governing services across a multi-venue city. It brings service health, supplier performance, critical incidents, release risk and problem management into one view, and helps a service owner answer five questions: who is affected, what do we know right now, who owns the decision, what happens next, and what evidence shows the service has recovered.
 
+Designed and developed by **Eng. Sultan Albuqami** · [sultan_mutep@hotmail.com](mailto:sultan_mutep@hotmail.com) · 055 311 2800
+
 > Operational data, providers, incidents and changes are synthetic. Public information about Qiddiya City informs the city context, with dated sources listed in the Operating Model.
 
 ## Public context and simulation boundary
