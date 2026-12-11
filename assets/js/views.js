@@ -15,9 +15,15 @@ export const pill = (s, label) => {
 const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 const MAX_HEALTH_SEVERITY = { good: 0, warning: 1, serious: 2, critical: 3 };
 
-function head(kicker, title, lede) {
-  return `<section class="phead"><div class="kicker">${kicker}</div><h1>${title}</h1><p class="lede">${lede}</p></section>`;
+// Page header. Optional key signals: [{ v: "2", t: "what it means", href }]
+function head(kicker, title, lede, signals = []) {
+  const sig = signals.length ? `<ul class="signals" aria-label="Key signals">${signals.map(s => {
+    const body = `<b class="sv">${s.v}</b><span class="st">${s.t}</span>`;
+    return `<li>${s.href ? `<a class="signal" href="${s.href}">${body}<span class="sgo" aria-hidden="true">→</span></a>` : `<div class="signal">${body}</div>`}</li>`;
+  }).join("")}</ul>` : "";
+  return `<section class="phead"><div class="kicker">${kicker}</div><h1>${title}</h1><p class="lede">${lede}</p>${sig}</section>`;
 }
+const count = (n, one, many = one + "s") => `${n} ${n === 1 ? one : many}`;
 function card(id, title, sub, body, { table = false, cls = "" } = {}) {
   return `<article class="card ${cls}" id="${id}">
     <header class="chead"><div><h2>${title}</h2>${sub ? `<p class="sub">${sub}</p>` : ""}</div>
@@ -39,7 +45,7 @@ function bindTableToggles(root, tables) {
 // AI output block: shows pre-generated text, offers a live regenerate.
 function aiBlock(id, task, fallbackText, { question = "", focus = null, cta = "Generate live with AI" } = {}) {
   return `<div class="ai" id="${id}" data-task="${task}" data-q="${esc(question)}" ${focus ? `data-focus='${esc(JSON.stringify(focus))}'` : ""}>
-    <div class="aihead"><span class="aitag">AI</span><span class="aisrc" role="status">Pre-generated sample</span>
+    <div class="aihead"><span class="aitag">✦ AI</span><span class="aisrc" role="status">Pre-generated sample</span>
     <button class="ghost small" data-ai-run>${cta}</button></div>
     <div class="aitext">${md(fallbackText)}</div></div>`;
 }
@@ -65,41 +71,71 @@ function bindAI(root) {
 }
 
 // =============== OVERVIEW ===============
+const lowerFirst = s => /^[A-Z][a-z]/.test(s) ? s[0].toLowerCase() + s.slice(1) : s;
+const listJoin = a => a.length > 1 ? `${a.slice(0, -1).join(", ")} and ${a[a.length - 1]}` : a.join("");
+const STATUS_WORD = { critical: "critical", serious: "degraded", warning: "at risk" };
+
 export function overview() {
   const tiles = D.KPIS.map(k => `
-    <div class="tile">
+    <div class="tile ${k.good ? "" : "off"}">
       <div class="tlabel">${k.label}</div>
       <div class="tval">${k.value}<span class="unit">${k.unit}</span></div>
-      <div class="tmeta">${pill(k.good ? "good" : "serious", k.good ? "On target" : "Off target")}<span class="muted">Target ${k.target}</span></div>
+      <div class="tmeta">${pill(k.good ? "good" : "serious", k.good ? "On target" : "Off target")}<span class="muted">Target ${lowerFirst(k.target)}</span></div>
       <div class="spark" data-spark="${k.id}"></div>
       <div class="tnote">${k.note}</div>
     </div>`).join("");
   const healthGrid = minimum => {
-    const visible = D.VERTICALS.map(v => ({ ...v, services: v.services.filter(s => MAX_HEALTH_SEVERITY[s.status] >= minimum) })).filter(v => v.services.length);
+    const visible = D.VERTICALS.map(v => ({ ...v, all: v.services, services: v.services.filter(s => MAX_HEALTH_SEVERITY[s.status] >= minimum) })).filter(v => v.services.length);
     const count = visible.reduce((total, v) => total + v.services.length, 0);
-    const groups = visible.map(v => `<section class="vert"><h3>${v.name}</h3><ul>${v.services.map(s => `<li><span>${s.name}</span>${pill(s.status)}</li>`).join("")}</ul></section>`).join("");
+    const groups = visible.map(v => {
+      const issues = ["critical", "serious", "warning"].map(s => [s, v.all.filter(x => x.status === s).length]).filter(([, n]) => n);
+      const summary = issues.length ? issues.map(([s, n]) => `${n} ${STATUS_WORD[s]}`).join(" · ") : "All healthy";
+      return `<section class="vert"><header class="vhead"><h3>${v.name}</h3><span class="vsum">${summary}</span></header>
+        <div class="vstrip" aria-hidden="true">${v.all.map(s => `<i class="${s.status}"></i>`).join("")}</div>
+        <ul>${v.services.map(s => `<li class="${s.status}"><span>${s.name}</span>${pill(s.status, s.status === "good" ? "" : undefined)}</li>`).join("")}</ul></section>`;
+    }).join("");
     return { groups, count };
   };
   const health = healthGrid(0);
   const decisions = D.DECISIONS.map(d => `
-    <li class="dec"><div class="dtop">${pill(d.severity, d.severity === "critical" ? "Today" : d.severity === "serious" ? "This week" : "Soon")}<a href="${d.link}">${d.title}</a></div>
-    <p>${d.why}</p><div class="dmeta"><span>Owner: <b>${d.owner}</b></span><span>Due: <b>${d.due}</b></span></div></li>`).join("");
+    <li class="dec ${d.severity}"><div class="dtop">${pill(d.severity, d.severity === "critical" ? "Today" : d.severity === "serious" ? "This week" : "Soon")}<a href="${d.link}">${d.title}</a></div>
+    <p>${d.why}</p><div class="dmeta"><span>Owner <b>${d.owner}</b></span><span>Due <b>${d.due}</b></span></div></li>`).join("");
+  // Executive status, derived from the snapshot.
+  const services = D.VERTICALS.flatMap(v => v.services);
+  const critical = services.filter(s => s.status === "critical").length;
+  const degraded = services.filter(s => s.status === "serious" || s.status === "critical").length;
+  const atRisk = services.filter(s => s.status === "warning").length;
+  const off = D.KPIS.filter(k => !k.good), on = D.KPIS.filter(k => k.good);
+  const overall = critical ? ["critical", "Red"] : off.length || degraded ? ["warning", "Amber"] : ["good", "Green"];
+  const short = k => lowerFirst(k.label.replace(/\s*\(.*\)$/, ""));
+  const deferrals = D.CHANGES.filter(c => c.verdict === "Defer");
+  const overdue = D.CAPAS.filter(c => c.status === "Overdue");
+  const stat = (href, label, value, sub) => `<li><a href="${href}"><span class="xl">${label}</span><b>${value}</b><span class="xs">${sub}</span></a></li>`;
   const html = `
-    <section class="phead hero">
-      <div><h1>Citywide service operations</h1>
-      <p class="lede">Operating snapshot · 11 December 2026 · Riyadh time (AST)</p></div>
-      <div class="hero-links"><a href="#overview/c-dec">Open decisions <b>${D.DECISIONS.length}</b></a><a href="#monitoring/c-triage">Classify an incident →</a></div>
+    <section class="exec" aria-labelledby="exec-title">
+      <div class="exmain">
+        <div class="kicker">City service status · Snapshot 11 December 2026 · Riyadh time (AST)</div>
+        <h1 id="exec-title">Citywide service operations</h1>
+        <div class="exverdict">${pill(overall[0], overall[1])}<p>On target: ${listJoin(on.map(short))}. Off target: ${listJoin(off.map(short))}. ${count(degraded, "service is", "services are")} degraded and ${atRisk} more ${atRisk === 1 ? "is" : "are"} at risk.</p></div>
+        <div class="exlinks"><a href="#overview/c-brief">Read the leadership brief →</a><a href="#monitoring/c-triage">Classify an incident →</a></div>
+      </div>
+      <ul class="exstats" aria-label="Leadership attention">
+        ${stat("#overview/c-dec", "Decisions for leadership", D.DECISIONS.length, `${D.DECISIONS.filter(d => d.severity === "critical").length} due today`)}
+        ${stat("#overview/c-health", "Services degraded", degraded, `${atRisk} more at risk`)}
+        ${stat("#change/c-chg", "Changes to defer", deferrals.length, `Highest risk ${Math.max(...deferrals.map(c => c.risk))}/100`)}
+        ${stat("#problem/c-capa", "Overdue corrective actions", overdue.length, `Oldest ${Math.max(...overdue.map(c => c.age))} days`)}
+      </ul>
     </section>
     <div class="tiles">${tiles}</div>
+    ${card("c-health", "Service health by vertical", "End-to-end status across venues and shared systems. Healthy services are shown as a check so exceptions stand out.", `
+      <div class="filterbar"><label for="health-scope">Show</label><select id="health-scope">
+        <option value="0">All services</option><option value="1">At risk or worse</option><option value="2">Degraded or critical</option>
+      </select><span id="health-count" role="status">${health.count} services</span></div>
+      <div class="verts" id="health-grid">${health.groups}</div>`)}
     <div class="cols-2">
-      ${card("c-health", "Service health by vertical", "End-to-end service status across venues and shared systems", `
-        <div class="filterbar"><label for="health-scope">Show</label><select id="health-scope">
-          <option value="0">All services</option><option value="1">At risk or worse</option><option value="2">Degraded or critical</option>
-        </select><span id="health-count" role="status">${health.count} services</span></div>
-        <div class="verts" id="health-grid">${health.groups}</div>`)}
       ${card("c-dec", "Decisions required", "What leadership needs to decide, with the evidence and an owner", `<ol class="decs">${decisions}</ol>`)}
+      ${card("c-brief", "Morning leadership brief", "Service health, material risks and decisions for review", aiBlock("ai-brief", "brief", FALLBACK.brief))}
     </div>
-    ${card("c-brief", "Morning leadership brief", "Service health, material risks and decisions for review", aiBlock("ai-brief", "brief", FALLBACK.brief))}
   `;
   return { html, mount(root) {
     D.KPIS.forEach(k => sparkline(root.querySelector(`[data-spark="${k.id}"]`), k.trend, { color: k.good ? "var(--s1)" : "var(--serious)" }));
@@ -133,9 +169,18 @@ export function performance() {
     <div class="rbar"><div class="rfill ${b.prob >= .7 ? "critical" : b.prob >= .5 ? "serious" : "warning"}" style="width:${b.prob * 100}%"></div><span>${Math.round(b.prob * 100)}% breach risk · ${b.left} left · ${b.msp}</span></div>
     <div class="muted small">${b.drivers.join(" · ")}</div></li>`).join("");
   const deskRate = (D.DESK.met / D.DESK.fulfilled * 100).toFixed(1);
+  const melons = D.WATERMELON.filter(w => w.sla >= 95 && w.xla < 65);
+  const below = D.MSPS.filter(m => m.sla < 95);
+  const H = D.HANDOFFS, ia = H.order.indexOf("alpha"), id = H.order.indexOf("delta");
+  const hot = D.BREACH_RISK.filter(b => b.prob >= .7);
   const html = `
     ${head("Service performance · SLA / OLA / SIAM", "Measure the outcome, not just the contract",
-      "Compare supplier SLA attainment with internal handoff targets and guest experience. Use the service desk queue to act on request delays and incidents before they escalate.")}
+      "Compare supplier SLA attainment with internal handoff targets and guest experience. Use the service desk queue to act on request delays and incidents before they escalate.", [
+        { v: count(melons.length, "service"), t: `meet supplier SLA but score below 65 on experience: ${listJoin(melons.map(w => w.service))}`, href: "#performance/c-melon" },
+        { v: H.m[ia][id] + H.m[id][ia], t: "Alpha ↔ Delta reassignments in 30 days, the largest handoff loop", href: "#performance/c-hand" },
+        { v: `${below.length} of ${D.MSPS.length}`, t: `providers below the 95% SLA target: ${listJoin(below.map(m => m.name.split(" ")[0]))}`, href: "#performance/c-msp" },
+        { v: count(hot.length, "ticket"), t: "at 70% or higher breach risk in the next 24 hours", href: "#performance/c-risk" },
+      ])}
     ${card("c-msp", "MSP scorecard: last 30 days", "Thresholds are illustrative. Ping-pong index = average cross-provider reassignments per resolved incident.",
       `<div class="tblscroll"><table class="tbl score"><thead><tr><th>Provider</th><th colspan="2">SLA</th><th colspan="2">OLA</th><th>Breaches</th><th colspan="2">Ping-pong</th><th>P2 MTTR</th><th colspan="2">XLA</th><th>SLA, 12 wk</th></tr></thead><tbody>${rows}</tbody></table></div>`)}
     <div class="cols-2">
@@ -167,11 +212,17 @@ export function performance() {
 // =============== MAJOR INCIDENT SIMULATION ===============
 export function incident() {
   const S = D.SIM;
+  const at = phase => S.stages.find(s => s.phase === phase).t;
   const html = `
     ${head("Major incident command", "Guest entry disruption",
-      "Follow the first hour of a peak-period disruption, including containment and recovery decisions. After each choice, the timeline resumes the reference response. Times are Riyadh local (AST).")}
+      "Follow the first hour of a peak-period disruption, including containment and recovery decisions. After each choice, the timeline resumes the reference response. Times are Riyadh local (AST).", [
+        { v: S.stages[S.stages.length - 1].metrics.declared, t: "from correlated alert to P1 declaration, before any SLA breach" },
+        { v: `${at("Contain")} min`, t: "to contain guest impact with the venue-approved contingency" },
+        { v: `${at("Restore")} min`, t: "to restore all lanes, verified end to end with Venue Ops" },
+        { v: count(Object.keys(S.updates).length, "update"), t: "to city leadership on a 15-minute cadence with milestones", href: "#incident/c-exec" },
+      ])}
     <div class="simbar card">
-      <div class="simtitle"><span class="pill critical"><i>✕</i>P1</span><b>${S.title}</b><span class="muted small">${S.context}</span></div>
+      <div class="simtitle"><span class="pill critical"><i aria-hidden="true">✕</i>P1</span><b>${S.title}</b><span class="muted small">${S.context}</span></div>
       <div class="simctl">
         <button class="ghost" data-sim="prev" aria-label="Previous step">◀</button>
         <button class="primary" data-sim="next">Next step ▶</button>
@@ -181,14 +232,18 @@ export function incident() {
       <ol class="phases" id="phases"></ol>
     </div>
     <div class="simgrid">
-      <div class="card simmain"><div id="sim-now"></div></div>
-      <div class="card" id="c-deps"><header class="chead"><div><h2>Service dependency path</h2><p class="sub">Business service → application → network → OT. Sample CMDB service map.</p></div></header><div id="sim-deps" class="deps"></div>
-        <div class="simmetrics" id="sim-metrics"></div></div>
-      <div class="card" id="c-exec"><header class="chead"><div><h2>Executive update</h2><p class="sub">Reference updates for city leadership · 15-minute cadence with milestone updates</p></div></header><div id="sim-update"></div></div>
-      <div class="card"><header class="chead"><div><h2>Command roles</h2><p class="sub">Command is separate from fixing. The IC does not debug.</p></div></header><div id="sim-roles" class="roles"></div>
-        <header class="chead"><div><h2>Decision & action log</h2></div></header><ul id="sim-log" class="log"></ul></div>
-    </div>
-    ${card("c-bridge", "Technical bridge handover", "Current evidence and resolver actions for the reference response", `<div id="sim-bridge"></div>`)}`;
+      <div class="simcol">
+        <div class="card simmain"><div id="sim-now"></div></div>
+        <div class="card" id="c-exec"><header class="chead"><div><h2>Executive update</h2><p class="sub">Reference updates for city leadership · 15-minute cadence with milestone updates</p></div></header><div id="sim-update"></div></div>
+        <div class="card"><header class="chead"><div><h2>Command roles</h2><p class="sub">Command is separate from fixing. The IC does not debug.</p></div></header><div id="sim-roles" class="roles"></div>
+          <header class="chead"><div><h2>Decision & action log</h2></div></header><ul id="sim-log" class="log"></ul></div>
+      </div>
+      <div class="simcol">
+        <div class="card" id="c-deps"><header class="chead"><div><h2>Service dependency path</h2><p class="sub">Business service → application → network → OT. Sample CMDB service map.</p></div></header><div id="sim-deps" class="deps"></div>
+          <div class="simmetrics" id="sim-metrics"></div></div>
+        ${card("c-bridge", "Technical bridge handover", "Current evidence and resolver actions for the reference response", `<div id="sim-bridge"></div>`)}
+      </div>
+    </div>`;
   return { html, mount(root) {
     let i = 0, farthest = 0, timer = null; const choices = {};
     const phases = root.querySelector("#phases");
@@ -196,7 +251,7 @@ export function incident() {
     const nextBtn = root.querySelector('[data-sim="next"]');
     const autoBtn = root.querySelector('[data-sim="auto"]');
     const stop = () => { clearInterval(timer); timer = null; autoBtn.textContent = "Auto-play"; };
-    phases.innerHTML = S.stages.map((s, k) => `<li><button type="button" data-k="${k}"><span>T+${s.t}</span>${s.phase}</button></li>`).join("");
+    phases.innerHTML = S.stages.map((s, k) => `<li><button type="button" data-k="${k}"${s.decision ? ' class="isdec"' : ""}><span>T+${s.t}</span>${s.phase}${s.decision ? '<em class="vh"> (decision point)</em>' : ""}</button></li>`).join("");
     const steps = [...phases.querySelectorAll("button")];
     steps.forEach(button => button.addEventListener("click", () => { stop(); i = Number(button.dataset.k); draw(); }));
     const draw = () => {
@@ -290,7 +345,7 @@ const band = r => r >= 70 ? ["critical", "High"] : r >= 40 ? ["warning", "Medium
 export function change() {
   const list = D.CHANGES.map((c, k) => {
     const [s, b] = band(c.risk);
-    return `<tr class="sel"><td><button class="ghost small mono" data-chg="${k}" aria-controls="chg-detail" aria-pressed="false">${c.id}</button></td><td><b>${c.title}</b><div class="muted small">${c.msp} · ${c.type}</div></td><td>${c.when}</td>
+    return `<tr class="sel"><td class="chgcell"><button class="ghost small mono" data-chg="${k}" aria-controls="chg-detail" aria-pressed="false">${c.id}</button><b>${c.title}</b><div class="muted small">${c.msp} · ${c.type}</div></td><td>${c.when}</td>
       <td><div class="riskcell"><div class="rbar sm"><div class="rfill ${s}" style="width:${c.risk}%"></div></div><span class="num">${c.risk}</span>${pill(s, b)}</div></td>
       <td><b>${c.verdict}</b></td></tr>`;
   }).join("");
@@ -305,11 +360,19 @@ export function change() {
     return `<div class="day ${nye ? "frz" : ""} ${peak ? "peak" : ""} ${id === D.SNAPSHOT_DATE ? "today" : ""}"><div class="dnum">${d.getDate()} ${d.toLocaleString("en", { month: "short" })}</div>
       ${nye ? '<div class="flab">NYE freeze</div>' : peak ? '<div class="flab">Peak 16-24</div>' : ""}${chs}</div>`;
   }).join("");
+  const windows = D.CHANGES.map(c => D.changeWindow(c));
+  const deferrals = D.CHANGES.filter(c => c.verdict === "Defer");
+  const conflictPairs = windows.reduce((n, w) => n + w.collisions.length, 0) / 2;
   const html = `
     ${head("Change & release governance", "Delivery speed without breaking the city",
-      "Review sample risk scores and readiness evidence. The calendar checks applicable freezes and shared dependencies. The Change Manager coordinates the window with infrastructure and venue teams, and the change authority approves.")}
+      "Review sample risk scores and readiness evidence. The calendar checks applicable freezes and shared dependencies. The Change Manager coordinates the window with infrastructure and venue teams, and the change authority approves.", [
+        { v: count(deferrals.length, "change"), t: `recommended for deferral: ${listJoin(deferrals.map(c => c.id))}`, href: "#change/c-chg" },
+        { v: count(windows.filter(w => w.peakFreeze).length, "change"), t: "scheduled inside the guest-path peak freeze", href: "#change/c-cal" },
+        { v: count(conflictPairs, "conflict"), t: "on a shared dependency within the 2-hour recovery buffer", href: "#change/chg-detail" },
+        { v: `${D.CHANGE_TREND.success.at(-1)}%`, t: `change success this week against the 97% target, down from ${D.CHANGE_TREND.success[0]}%`, href: "#change/c-csr" },
+      ])}
     <div class="cols-2 wide-left">
-      ${card("c-chg", "Upcoming changes", "Select a change to review the sample risk score, computed window checks and readiness evidence", `<div class="tblscroll" tabindex="0" role="region" aria-label="Upcoming changes table"><table class="tbl chg"><thead><tr><th>Change</th><th>Description</th><th>Window (AST)</th><th>Risk (0-100)</th><th>Recommend</th></tr></thead><tbody>${list}</tbody></table></div>`)}
+      ${card("c-chg", "Upcoming changes", "Select a change to review the sample risk score, computed window checks and readiness evidence", `<div class="tblscroll" tabindex="0" role="region" aria-label="Upcoming changes table"><table class="tbl chg"><thead><tr><th>Change</th><th>Window (AST)</th><th>Risk (0-100)</th><th>Recommend</th></tr></thead><tbody>${list}</tbody></table></div>`)}
       <div class="card" id="chg-detail"></div>
     </div>
     ${card("c-cal", "Change calendar & freeze windows", "Guest-path peak freeze Fri & Sat 16:00–24:00 AST · New Year event freeze 29 Dec to 01 Jan", `<div class="tblscroll" tabindex="0" role="region" aria-label="Change calendar"><div class="cal"><div class="dow">Mon</div><div class="dow">Tue</div><div class="dow">Wed</div><div class="dow">Thu</div><div class="dow">Fri</div><div class="dow">Sat</div><div class="dow">Sun</div>${cal}</div></div>
@@ -386,10 +449,21 @@ export function problem() {
     const s = c.status === "Closed" ? "good" : c.status === "Overdue" ? "critical" : "warning";
     return `<tr><td class="mono">${c.id}</td><td>${c.action}</td><td>${c.owner}</td><td>${c.due}</td><td class="num">${c.age} d</td><td>${pill(s, c.status)}</td><td class="small">${c.eff}</td></tr>`;
   }).join("");
+  const candidates = D.CLUSTERS.filter(c => !c.recordExists && !promotedProblems.has(c.id));
+  const stages = [["cand", "Candidate", "Clustered by similarity; needs an owner", candidates.length],
+    ["rca", "Problem · RCA", "Owner assigned; cause under investigation", D.CLUSTERS.filter(c => c.id.startsWith("PRB")).length + promotedProblems.size],
+    ["ke", "Known error", "Cause known; workaround published", D.CLUSTERS.filter(c => c.id.startsWith("KE")).length],
+    ["closed", "Verified closure", "Corrective action proven over the agreed window", `${D.CAPAS.filter(c => c.status === "Closed").length} CAPAs`]];
   const html = `
     ${head("Problem management & continuous improvement", "Investigate recurring incidents and verify the fix",
-      "Review sample incident clusters, assign an RCA owner and carry findings into corrective actions. Closure requires evidence from the agreed monitoring period.")}
-    ${card("c-clusters", "Recurring fault families", "Sample clusters from the last 60 days · promotion creates a record for this demo session", `<div class="clusters">${cl}</div>`)}
+      "Review sample incident clusters, assign an RCA owner and carry findings into corrective actions. Closure requires evidence from the agreed monitoring period.", [
+        { v: count(candidates.length, "fault family", "fault families"), t: "clustered from recent incidents and waiting for a problem owner", href: "#problem/c-clusters" },
+        { v: `${D.REPEAT_TREND.at(-1)} a week`, t: `repeat incidents, up from ${D.REPEAT_TREND[0]} twelve weeks ago`, href: "#problem/c-rep" },
+        { v: count(D.OVERDUE_CAPAS, "action"), t: "past due. Each one escalates to its accountable lead", href: "#problem/c-capa" },
+      ])}
+    ${card("c-clusters", "Recurring fault families", "Sample clusters from the last 60 days · promotion creates a record for this demo session", `
+      <ol class="lifecycle" aria-label="Problem lifecycle">${stages.map(([k, t, d, n]) => `<li><b>${t}</b><span>${d}</span><em data-stage="${k}">${n}</em></li>`).join("")}</ol>
+      <div class="clusters">${cl}</div>`)}
     <div class="cols-2">
       ${card("c-rep", "Repeat incidents per week", "Incidents matching an existing fault family", `<div class="viz" id="v-rep"></div><div class="tblwrap" hidden></div>`, { table: true })}
       ${card("c-aging", "Open CAPA aging", "Days since each action was opened", `<div class="viz" id="v-aging"></div><div class="tblwrap" hidden></div><p class="callout">${D.OVERDUE_CAPAS} actions are past their due date. Escalate each to its accountable lead at the MSP or service review.</p>`, { table: true })}
@@ -414,6 +488,11 @@ export function problem() {
       cluster.classList.remove("cand");
       cluster.querySelector(".tag").textContent = "Problem · RCA pending";
       b.outerHTML = promotionReceipt(candidate);
+      const stageCount = k => root.querySelector(`[data-stage="${k}"]`);
+      stageCount("cand").textContent = Number(stageCount("cand").textContent) - 1;
+      stageCount("rca").textContent = Number(stageCount("rca").textContent) + 1;
+      const signal = root.querySelector('.signals a[href="#problem/c-clusters"] .sv');
+      if (signal) signal.textContent = count(Number(stageCount("cand").textContent), "fault family", "fault families");
       cluster.querySelector(".promoted").focus({ preventScroll: true });
     }));
     bindTableToggles(root, tables);
@@ -479,8 +558,10 @@ export function copilot() {
       "A governance assistant grounded only in this cockpit's data. Use it for the briefing you need in 30 seconds before walking into a leadership meeting. It drafts and the manager decides: every answer is reviewable and every number traces back to a module.")}
     <div class="cols-2 wide-left">
       <div class="card chat">
+        <header class="chathead"><span class="aitag">✦ AI</span><div><h2>Service Ops Copilot</h2><p class="sub">Answers cite the cockpit's synthetic records only</p></div></header>
         <div class="msgs" id="msgs" role="log" aria-label="Copilot conversation"><div class="msg bot">${md("Ask about service risk, MSP performance, a specific change, or ask for a leadership report draft. I only use the data in this cockpit.")}</div></div>
-        <div class="sugs">${SUGGESTED.map(s => `<button class="ghost small" data-sug="${esc(s)}">${s}</button>`).join("")}</div>
+        <p class="sugtitle">Suggested briefings</p>
+        <div class="sugs">${SUGGESTED.map(s => `<button class="sug" data-sug="${esc(s)}"><span>${s}</span><i aria-hidden="true">↗</i></button>`).join("")}</div>
         <form id="askf" class="askf"><input id="askq" maxlength="600" placeholder="e.g. Which MSP should we escalate this week?" autocomplete="off" aria-label="Question"><button class="primary">Ask</button></form>
         <p class="muted small" id="aimode" role="status"></p>
       </div>
@@ -529,7 +610,11 @@ export function model() {
   const controls = D.CONTROL_INDEX.map(c => [c.area, `<a href="${c.link}">${c.where} →</a>`]);
   const html = `
     ${head("Operating model", "Citywide governance and decision rights",
-      "Service Operations coordinates venues, shared platforms and managed service providers using named owners, escalation rules and auditable decisions.")}
+      "Service Operations coordinates venues, shared platforms and managed service providers using named owners, escalation rules and auditable decisions.", [
+        { v: count(rights.length, "decision right"), t: "with a named authority and the evidence it requires", href: "#model/c-rights" },
+        { v: count(cad.length, "forum"), t: "from the daily health review to monthly city leadership", href: "#model/c-cad" },
+        { v: count(D.CONTROL_INDEX.length, "control area"), t: "each linked to a working module or record", href: "#model/c-control-index" },
+      ])}
     ${card("c-context", "Qiddiya City operating context", "Publicly described destinations and initiatives inform these proposed service and governance examples.", `
       <div class="context">${D.CITY_CONTEXT.map(c => `<section><h3>${c.domain}</h3><p>${c.public}</p><p><b>Demo:</b> ${c.example}</p></section>`).join("")}</div>
       <p><a href="#model/c-src">Public sources ↓</a></p>`)}

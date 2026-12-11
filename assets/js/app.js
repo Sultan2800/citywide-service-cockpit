@@ -24,8 +24,21 @@ const TOUR = [
   { r: "model", t: "Decision rights and controls", b: "Review the service architecture, who can authorise decisions, and the evidence required for security, safety, risk and records controls." },
 ];
 
+const ICONS = {
+  overview: '<rect x="3.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="3.5" width="7" height="7" rx="1.6"/><rect x="3.5" y="13.5" width="7" height="7" rx="1.6"/><rect x="13.5" y="13.5" width="7" height="7" rx="1.6"/>',
+  performance: '<path d="M4 17a8 8 0 1 1 16 0"/><path d="M12 17l4.2-5.2"/><circle cx="12" cy="17" r="1.2"/>',
+  incident: '<path d="M12 3.8l8.6 15.2H3.4z"/><path d="M12 10v4"/><path d="M12 16.8v.2"/>',
+  change: '<circle cx="6.5" cy="6" r="2.2"/><circle cx="6.5" cy="18" r="2.2"/><circle cx="17.5" cy="8.5" r="2.2"/><path d="M6.5 8.2v7.6"/><path d="M17.5 10.7c0 3.6-4 4.6-9.2 5.6"/>',
+  problem: '<circle cx="10.5" cy="10.5" r="6.5"/><path d="M15.5 15.5l5 5"/><path d="M8 10.5h5"/>',
+  monitoring: '<path d="M3 12.5h4l2.6-6.5 4.6 13 2.6-6.5H21"/>',
+  copilot: '<path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z"/><path d="M18.5 16.5l.7 1.8 1.8.7-1.8.7-.7 1.8-.7-1.8-1.8-.7 1.8-.7z"/>',
+  model: '<path d="M12 3.5l8.5 4.7L12 13 3.5 8.2z"/><path d="M3.5 12.6L12 17.4l8.5-4.8"/><path d="M3.5 16.6L12 21.4l8.5-4.8"/>',
+};
+const GROUPS = [["Command", ["overview", "performance", "incident"]], ["Assurance", ["change", "problem", "monitoring"]], ["Enablement", ["copilot", "model"]]];
 const nav = document.getElementById("nav");
-nav.innerHTML = Object.entries(ROUTES).map(([k, r]) => `<a href="#${k}" data-r="${k}">${r.label}</a>`).join("");
+nav.innerHTML = GROUPS.map(([group, keys]) => `<p class="ngroup">${group}</p>` + keys.map(k =>
+  `<a href="#${k}" data-r="${k}"><svg viewBox="0 0 24 24" aria-hidden="true">${ICONS[k]}</svg><span>${ROUTES[k].label}</span></a>`).join("")).join("")
+  + '<div class="nfoot"><span class="dot" aria-hidden="true"></span>Synthetic operating data<br>for illustration only</div>';
 const main = document.getElementById("view");
 const tourEl = document.getElementById("tour");
 const tourBtn = document.getElementById("tourBtn");
@@ -81,7 +94,8 @@ function goTour(i) {
   if (!url.searchParams.has("tour")) url.searchParams.set("tour", "");
   url.hash = step.r;
   history.replaceState(history.state, "", url);
-  tourEl.querySelector(".tstep").textContent = `Tour ${i + 1} of ${TOUR.length}`;
+  tourEl.querySelector(".tstep").textContent = `Guided tour · ${i + 1} of ${TOUR.length}`;
+  tourEl.querySelector(".tprog").innerHTML = TOUR.map((_, k) => `<i class="${k < i ? "done" : k === i ? "on" : ""}"></i>`).join("");
   tourEl.querySelector(".ttitle").textContent = step.t;
   tourEl.querySelector(".tbody").textContent = step.b;
   tourEl.querySelector("[data-t=prev]").disabled = i === 0;

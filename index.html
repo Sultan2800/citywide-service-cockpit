@@ -15,26 +15,31 @@
 <a class="skip" href="#view">Skip to content</a>
 <header class="topbar">
   <div class="brand">
-    <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#22252c"/><path d="M7 21l6-6 4 4 8-9" stroke="#338ced" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <div class="bname">Citywide Service Governance Cockpit</div>
+    <svg viewBox="0 0 32 32" width="32" height="32" aria-hidden="true"><rect width="32" height="32" rx="9" fill="#1b2a3d"/><path d="M7 21l6-6 4 4 8-9" stroke="#6aabf1" stroke-width="2.6" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
+    <div><div class="bname">Citywide Service Governance Cockpit</div><div class="bsub">Service performance · operations · change</div></div>
   </div>
   <div class="tright">
+    <span class="snap" title="Operating snapshot date">Snapshot <b>11 Dec 2026</b> · AST</span>
     <span class="badge synth" title="All figures are synthetic and illustrative">Synthetic data</span>
     <span class="badge off" id="aiBadge">AI</span>
-    <button class="primary" id="tourBtn">Guided tour</button>
+    <button class="primary" id="tourBtn"><span aria-hidden="true">▶</span> Guided tour</button>
   </div>
 </header>
-<nav class="nav" id="nav" aria-label="Modules"></nav>
-<aside class="tour" id="tour" hidden aria-label="Guided tour">
-  <div class="thead"><span class="tstep"></span><button class="ghost small" data-t="close" aria-label="Close tour">✕</button></div>
-  <div aria-live="polite" aria-atomic="true"><h2 class="ttitle"></h2><p class="tbody"></p></div>
-  <div class="tnav"><button class="ghost" data-t="prev">← Back</button><button class="primary" data-t="next">Next →</button></div>
-</aside>
-<main id="view" tabindex="-1"></main>
+<div class="shell">
+  <nav class="nav" id="nav" aria-label="Modules"></nav>
+  <div class="content">
+    <aside class="tour" id="tour" hidden aria-label="Guided tour">
+      <div class="thead"><span class="tstep"></span><span class="tprog" aria-hidden="true"></span><button class="ghost small" data-t="close" aria-label="Close tour">✕</button></div>
+      <div aria-live="polite" aria-atomic="true"><h2 class="ttitle"></h2><p class="tbody"></p></div>
+      <div class="tnav"><button class="ghost" data-t="prev">← Back</button><button class="primary" data-t="next">Next →</button></div>
+    </aside>
+    <main id="view" tabindex="-1"></main>
+    <footer class="foot">
+      <p>Independent project by <b>Sultan Albuqami</b>. Operational data, incidents, providers and changes are synthetic. <a href="#model/c-src">Public sources</a></p>
+    </footer>
+  </div>
+</div>
 <div id="tip" class="tip" role="tooltip"></div>
-<footer class="foot">
-  <p>Independent project by <b>Sultan Albuqami</b>. Operational data, incidents, providers and changes are synthetic. <a href="#model/c-src">Public sources</a></p>
-</footer>
 <script type="module" src="assets/js/app.js"></script>
 </body>
 </html>
