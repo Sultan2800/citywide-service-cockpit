@@ -32,16 +32,17 @@ export async function ask(task, { question = "", focus = null } = {}) {
 export function md(s) {
   const esc = s.replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
   const lines = esc.split(/\r?\n/);
-  let out = "", inList = false;
+  let out = "", list = null; // "ul" | "ol" | null
+  const open = t => { if (list !== t) { if (list) out += `</${list}>`; out += `<${t}>`; list = t; } };
   for (let line of lines) {
     line = line.replace(/\*\*(.+?)\*\*/g, "<b>$1</b>");
-    if (/^\s*[-*•]\s+/.test(line)) { if (!inList) { out += "<ul>"; inList = true; } out += `<li>${line.replace(/^\s*[-*•]\s+/, "")}</li>`; continue; }
-    if (/^\s*\d+[.)]\s+/.test(line)) { if (!inList) { out += "<ul class='num'>"; inList = true; } out += `<li>${line.replace(/^\s*\d+[.)]\s+/, "")}</li>`; continue; }
-    if (inList) { out += "</ul>"; inList = false; }
+    if (/^\s*[-*•]\s+/.test(line)) { open("ul"); out += `<li>${line.replace(/^\s*[-*•]\s+/, "")}</li>`; continue; }
+    if (/^\s*\d+[.)]\s+/.test(line)) { open("ol"); out += `<li>${line.replace(/^\s*\d+[.)]\s+/, "")}</li>`; continue; }
+    if (list) { out += `</${list}>`; list = null; }
     if (/^#{1,4}\s+/.test(line)) { out += `<h4>${line.replace(/^#{1,4}\s+/, "")}</h4>`; continue; }
     if (line.trim()) out += `<p>${line}</p>`;
   }
-  if (inList) out += "</ul>";
+  if (list) out += `</${list}>`;
   return out;
 }
 

@@ -12,7 +12,7 @@ export const pill = (s, label) => {
   const l = label ?? STATUS[s].label;
   return `<span class="pill ${s}"${l ? "" : ` title="${STATUS[s].label}" aria-label="${STATUS[s].label}"`}><i aria-hidden="true">${STATUS[s].icon}</i>${l}</span>`;
 };
-const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;");
+const esc = s => String(s).replace(/&/g, "&amp;").replace(/</g, "&lt;").replace(/>/g, "&gt;").replace(/"/g, "&quot;").replace(/'/g, "&#39;");
 
 function head(kicker, title, lede) {
   return `<section class="phead"><div class="kicker">${kicker}</div><h1>${title}</h1><p class="lede">${lede}</p></section>`;
