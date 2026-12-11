@@ -15,7 +15,7 @@ Rules:
 const TASKS = {
   brief: `TASK: Write the morning leadership brief. Structure: one bold headline sentence on overall service health; "Three things leadership should know" as 3 bullets (each with evidence and the business consequence); "Decisions required" as a numbered list with owner and due date.`,
   copilot: `TASK: Answer the manager's QUESTION as a governance advisor. Lead with the answer, then the evidence, then a recommended action with an owner. If the question is unrelated to service operations governance, politely decline in one sentence.`,
-  exec_update: `TASK: Draft the next executive incident update for city leadership from the "focus" incident facts. Use exactly these five labelled lines: **Impact**, **Status**, **Recovery plan**, **Decision required**, **Next update** (give a time 15 minutes after the stage clock). Keep facts separate from hypotheses; state unknowns explicitly; no promises of ETA without evidence. Under 120 words. Then add the same update in Arabic (Modern Standard Arabic), under a line "**بالعربية**".`,
+  exec_update: `TASK: Draft an executive incident update for city leadership from the "focus" reference incident facts. Use five labelled lines: **Impact**, **Status**, **Recovery plan**, **Decision required**, **Next update**. Preserve any scheduled update or handover time from "latestUpdate" if still applicable to the current stage. Keep facts separate from hypotheses and avoid unsupported recovery times. Under 120 words, then repeat the update in Modern Standard Arabic under "**بالعربية**".`,
   change_risk: `TASK: Give an independent second opinion on the change in "focus.change". Output: **Verdict** (Go / Go with conditions / Defer / Reject) with one-line rationale; **Top risks** (max 4 bullets referencing data: freeze windows, linked problems/incidents, collisions, backout); **Conditions to proceed** (max 4 bullets); **Who decides** (change authority). Under 170 words.`,
 };
 
@@ -72,11 +72,14 @@ export default {
     const raw = await req.text();
     if (raw.length > 40000) return json({ error: "Payload too large" }, 413, cors);
     let body; try { body = JSON.parse(raw); } catch { return json({ error: "Bad JSON" }, 400, cors); }
+    if (!body || typeof body.task !== "string" || !Object.hasOwn(TASKS, body.task)) {
+      return json({ error: "Unknown task" }, 400, cors);
+    }
     const task = TASKS[body.task];
-    if (!task) return json({ error: "Unknown task" }, 400, cors);
 
     const question = String(body.question || "").slice(0, 600);
-    const context = JSON.stringify(body.context || {}).slice(0, 32000);
+    const context = JSON.stringify(body.context || {});
+    if (context.length > 32000) return json({ error: "Context too large" }, 413, cors);
     const input = `COCKPIT DATA (JSON, the only source of truth):\n${context}\n\n${question ? `QUESTION: ${question}` : "Produce the output for this task now."}`;
     const instructions = `${COMMON}\n\n${task}`;
 

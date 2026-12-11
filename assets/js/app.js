@@ -1,6 +1,6 @@
 import * as V from "./views.js";
 import { probe, aiState } from "./ai.js";
-import { hideTip } from "./charts.js";
+import { hideTip, watchCharts } from "./charts.js";
 
 const ROUTES = {
   overview: { label: "Overview", view: V.overview },
@@ -14,67 +14,123 @@ const ROUTES = {
 };
 
 const TOUR = [
-  { r: "overview", t: "Business first", b: "Leadership sees service outcomes by vertical, six KPIs against target, and the four decisions that need an owner today. The morning brief is drafted by AI from this data." },
-  { r: "performance", t: "The watermelon", b: "Guest Entry has a 96.8% supplier SLA and a guest experience score of 58. The heatmap shows why: tickets bounce between Delta and Alpha. Contracts are green and the outcome is red." },
-  { r: "incident", t: "Take command", b: "Step through a hypothetical P1 at peak and make the two command calls yourself. Dependencies, roles, the decision log and the five-part executive update move together." },
-  { r: "change", t: "Change risk with reasons", b: "A firmware change is scheduled into Saturday-evening peak. AI scores it 86/100 and shows why: history, collision, untested backout. The change authority decides." },
-  { r: "problem", t: "Fix it once", b: "AI clusters similar incidents across MSPs into fault families, some before any problem record exists. CAPAs close only on evidence." },
-  { r: "monitoring", t: "Where the role sits", b: "The command centre detects and correlates. This role classifies by business impact, escalates on criteria and commands the response." },
-  { r: "copilot", t: "Ask the cockpit", b: "A grounded assistant for the 30 seconds before a leadership meeting. Try a suggested question." },
-  { r: "model", t: "How it gets built", b: "Reference architecture on ServiceNow and Performance Analytics, the governance cadence, the first 90 days and the fit with my experience." },
+  { r: "overview", t: "City service health", b: "Review KPI gaps, filter services by status, and open the decisions that need action from service owners and city leadership." },
+  { r: "performance", t: "Supplier SLA and guest experience", b: "Guest Entry has a 96.8% supplier SLA and an experience score of 58. Compare the supplier handoffs and service desk queue to see where to investigate." },
+  { r: "incident", t: "Major incident command", b: "Run the peak-hour guest-entry exercise. Compare containment and recovery options, review the technical handover and track executive updates." },
+  { r: "change", t: "Change risk and release readiness", b: "Check a firmware change against peak windows, shared dependencies and a failed backout gate. The change authority decides." },
+  { r: "problem", t: "Prevent recurrence", b: "Review incident clusters across providers, open a simulated problem record and inspect the verification criteria for corrective actions." },
+  { r: "monitoring", t: "Classify and escalate", b: "Use the priority calculator to see how service impact, urgency and immediate safety exposure determine who responds and when." },
+  { r: "copilot", t: "Prepare a briefing", b: "Ask for a supplier recovery summary, a release risk review or a leadership report grounded in the cockpit data." },
+  { r: "model", t: "Decision rights and controls", b: "Review the service architecture, who can authorise decisions, and the evidence required for security, safety, risk and records controls." },
 ];
 
 const nav = document.getElementById("nav");
 nav.innerHTML = Object.entries(ROUTES).map(([k, r]) => `<a href="#${k}" data-r="${k}">${r.label}</a>`).join("");
 const main = document.getElementById("view");
-let cleanup = null;
-
-function render() {
-  const key = (location.hash || "#overview").slice(1).split("?")[0];
-  const route = ROUTES[key] || ROUTES.overview;
-  if (typeof cleanup === "function") cleanup();
-  hideTip();
-  const v = route.view();
-  main.innerHTML = v.html;
-  cleanup = v.mount(main) || null;
-  nav.querySelectorAll("a").forEach(a => a.setAttribute("aria-current", a.dataset.r === (ROUTES[key] ? key : "overview") ? "page" : "false"));
-  nav.querySelector('[aria-current="page"]')?.scrollIntoView({ block: "nearest", inline: "center" });
-  document.title = `${route.label} · Service Governance Cockpit`;
-  syncTour(key);
-}
-let resizeT; window.addEventListener("resize", () => { clearTimeout(resizeT); resizeT = setTimeout(() => { const y = scrollY; render(); scrollTo(0, y); }, 250); });
-window.addEventListener("hashchange", () => { render(); window.scrollTo({ top: 0 }); });
-
-// ---- Guided tour ----
 const tourEl = document.getElementById("tour");
+const tourBtn = document.getElementById("tourBtn");
 let tourIdx = -1;
-function syncTour(key) {
-  if (tourIdx < 0) return;
-  const s = TOUR[tourIdx];
-  tourEl.hidden = false;
-  tourEl.querySelector(".tstep").textContent = `${tourIdx + 1} / ${TOUR.length}`;
-  tourEl.querySelector(".ttitle").textContent = s.t;
-  tourEl.querySelector(".tbody").textContent = s.b;
-  tourEl.querySelector("[data-t=prev]").disabled = tourIdx === 0;
-  tourEl.querySelector("[data-t=next]").textContent = tourIdx === TOUR.length - 1 ? "Finish" : "Next →";
-  if (key !== s.r) location.hash = s.r;
+let currentRoute;
+let cleanup = null;
+let stopCharts;
+
+function routeFromHash() {
+  const [requested, section] = location.hash.slice(1).split("/", 2);
+  return { key: Object.hasOwn(ROUTES, requested) ? requested : "overview", section };
 }
-function goTour(i) { tourIdx = i; if (i < 0 || i >= TOUR.length) { tourIdx = -1; tourEl.hidden = true; return; } location.hash === "#" + TOUR[i].r ? syncTour(TOUR[i].r) : (location.hash = TOUR[i].r); }
-document.getElementById("tourBtn").addEventListener("click", () => goTour(0));
-tourEl.querySelector("[data-t=next]").addEventListener("click", () => goTour(tourIdx + 1));
-tourEl.querySelector("[data-t=prev]").addEventListener("click", () => goTour(tourIdx - 1));
-tourEl.querySelector("[data-t=close]").addEventListener("click", () => goTour(-1));
+
+function render({ focus = false } = {}) {
+  const { key, section } = routeFromHash();
+  if (currentRoute !== key) {
+    cleanup?.();
+    stopCharts?.();
+    hideTip();
+    const route = ROUTES[key];
+    const v = route.view();
+    main.innerHTML = v.html;
+    cleanup = v.mount(main);
+    stopCharts = watchCharts(main);
+    currentRoute = key;
+    nav.querySelectorAll("a").forEach(a => a.setAttribute("aria-current", a.dataset.r === key ? "page" : "false"));
+    const selected = nav.querySelector('[aria-current="page"]');
+    nav.scrollLeft += selected.getBoundingClientRect().left - nav.getBoundingClientRect().left - (nav.clientWidth - selected.offsetWidth) / 2;
+    document.title = `${route.label} · Citywide Service Governance Cockpit`;
+  }
+  const target = section && document.getElementById(section);
+  if (target && main.contains(target)) {
+    target.tabIndex = -1;
+    target.focus({ preventScroll: true });
+    target.scrollIntoView({ block: "start" });
+  } else if (focus) {
+    main.focus({ preventScroll: true });
+    window.scrollTo(0, 0);
+  }
+}
+
+function goTour(i) {
+  const step = TOUR[i];
+  const url = new URL(location.href);
+  tourIdx = step ? i : -1;
+  tourEl.hidden = !step;
+  tourBtn.setAttribute("aria-expanded", String(Boolean(step)));
+  if (!step) {
+    url.searchParams.delete("tour");
+    history.replaceState(history.state, "", url);
+    return;
+  }
+  if (!url.searchParams.has("tour")) url.searchParams.set("tour", "");
+  url.hash = step.r;
+  history.replaceState(history.state, "", url);
+  tourEl.querySelector(".tstep").textContent = `Tour ${i + 1} of ${TOUR.length}`;
+  tourEl.querySelector(".ttitle").textContent = step.t;
+  tourEl.querySelector(".tbody").textContent = step.b;
+  tourEl.querySelector("[data-t=prev]").disabled = i === 0;
+  tourEl.querySelector("[data-t=next]").textContent = i === TOUR.length - 1 ? "Finish" : "Next →";
+  render();
+  window.scrollTo(0, 0);
+}
+
+window.addEventListener("hashchange", () => {
+  if (tourIdx >= 0) goTour(-1);
+  render({ focus: true });
+});
+document.addEventListener("click", e => {
+  const link = e.target.closest('a[href^="#"]');
+  if (!e.defaultPrevented && link && tourIdx >= 0 && !e.ctrlKey && !e.metaKey && !e.shiftKey && !e.altKey) goTour(-1);
+});
+document.querySelector(".skip").addEventListener("click", e => {
+  e.preventDefault();
+  main.focus();
+});
+tourBtn.setAttribute("aria-controls", "tour");
+tourBtn.setAttribute("aria-expanded", "false");
+tourBtn.addEventListener("click", () => {
+  goTour(0);
+  tourEl.querySelector("[data-t=next]").focus({ preventScroll: true });
+});
+function endTour() {
+  goTour(-1);
+  tourBtn.focus({ preventScroll: true });
+}
+tourEl.querySelector("[data-t=next]").addEventListener("click", () => tourIdx === TOUR.length - 1 ? endTour() : goTour(tourIdx + 1));
+tourEl.querySelector("[data-t=prev]").addEventListener("click", () => {
+  goTour(tourIdx - 1);
+  if (tourIdx === 0) tourEl.querySelector("[data-t=next]").focus({ preventScroll: true });
+});
+document.addEventListener("keydown", e => { if (e.key === "Escape" && tourIdx >= 0) endTour(); });
+tourEl.querySelector("[data-t=close]").addEventListener("click", endTour);
 
 // ---- AI status badge ----
 const badge = document.getElementById("aiBadge");
 const paintBadge = () => {
   badge.className = "badge " + (aiState.live ? "live" : "off");
-  badge.textContent = aiState.live ? "AI · live" : "AI · offline samples";
-  badge.title = aiState.live ? "Live AI via secured proxy (OpenAI model)" : "Live AI not connected; AI panels show pre-generated samples";
+  badge.textContent = aiState.live === null ? "AI · checking" : aiState.live ? "AI · connected" : "AI · offline samples";
+  badge.title = aiState.live ? "The AI proxy is reachable. Drafts are generated on request." : "Pre-generated samples are available.";
 };
 document.addEventListener("ai-state", paintBadge);
 paintBadge();
 probe();
 
-render();
-if (new URLSearchParams(location.search).has("tour")) goTour(0);
+if (new URLSearchParams(location.search).has("tour")) {
+  goTour(Math.max(0, TOUR.findIndex(step => step.r === routeFromHash().key)));
+} else render();

@@ -6,13 +6,17 @@ import { snapshot } from "./data.js";
 
 export const aiState = { live: null }; // null = unknown, true/false after first probe
 
-export async function probe() {
-  if (!AI_ENDPOINT) { aiState.live = false; return false; }
-  try {
-    const r = await fetch(AI_ENDPOINT + "/health", { method: "GET" });
-    aiState.live = r.ok;
-  } catch { aiState.live = false; }
+function setConnection(live) {
+  if (aiState.live === live) return;
+  aiState.live = live;
   document.dispatchEvent(new CustomEvent("ai-state"));
+}
+
+export async function probe() {
+  try {
+    const r = AI_ENDPOINT && await fetch(AI_ENDPOINT + "/health", { signal: AbortSignal.timeout(5000) });
+    if (aiState.live === null) setConnection(Boolean(r && r.ok));
+  } catch { if (aiState.live === null) setConnection(false); }
   return aiState.live;
 }
 
@@ -24,6 +28,8 @@ export async function ask(task, { question = "", focus = null } = {}) {
     const r = await fetch(AI_ENDPOINT + "/ai", { method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(body), signal: ctl.signal });
     const j = await r.json().catch(() => ({}));
     if (!r.ok) throw new Error(j.error || `HTTP ${r.status}`);
+    if (typeof j.text !== "string" || !j.text.trim()) throw new Error("Empty draft");
+    setConnection(true);
     return j.text;
   } finally { clearTimeout(timer); }
 }
@@ -40,7 +46,7 @@ export function md(s) {
     if (/^\s*\d+[.)]\s+/.test(line)) { open("ol"); out += `<li>${line.replace(/^\s*\d+[.)]\s+/, "")}</li>`; continue; }
     if (list) { out += `</${list}>`; list = null; }
     if (/^#{1,4}\s+/.test(line)) { out += `<h4>${line.replace(/^#{1,4}\s+/, "")}</h4>`; continue; }
-    if (line.trim()) out += `<p>${line}</p>`;
+    if (line.trim()) out += `<p dir="auto">${line}</p>`;
   }
   if (list) out += `</${list}>`;
   return out;
@@ -51,9 +57,9 @@ export const FALLBACK = {
   brief: `**Service health: amber.** Availability is on target at 99.93%, but SLA attainment (94.1%) has been below 95% for 6 of the last 7 weeks, and the experience index (71) is under target.
 
 **Three things leadership should know**
-- **Guest entry is a watermelon.** Supplier SLAs show 96.8% while guest experience scores 58. Most of the problem sits in handoffs between Delta (OT) and Alpha (network): 79 reassignments in 30 days.
+- **Guest entry underperforms on experience.** Supplier SLAs show 96.8% while guest experience scores 58. Review 79 Alpha/Delta reassignments in 30 days for handoff and capacity issues.
 - **Change risk is rising.** Change success fell from 97.8% to 95.9% and change-induced incidents went from 1 to 4 a week. CHG-24817 is scheduled into Saturday-evening peak with an untested backout.
-- **Recurrence is concentrated.** 64% of repeat incidents come from two fault families (gateway sessions and Zone C Wi-Fi), and 4 CAPAs are overdue by more than 30 days.
+- **Recurrence is concentrated.** Two fault families account for 64% of repeat incidents. Four CAPAs are overdue.
 
 **Decisions required**
 1. Defer CHG-24817 to Tue 02:00 (Change Authority, today).
@@ -67,7 +73,7 @@ export const FALLBACK = {
 
 **3. Payment latency after 21:00 (9 incidents in 30 days).** This hits revenue at peak and a third-party provider is in the path. **Action:** ask Gamma to coordinate an evening load test with the payment provider before the New Year's Eve freeze.`,
     "Which MSP needs a formal recovery plan, and why?": `**MSP Delta (Smart Systems & OT).**
-- The contract view looks fine: SLA is 95.8%, within 0.2 pts of target.
+- SLA is 95.8%, 0.8 percentage points above the 95% target.
 - The outcome view does not: OLA is **84.1%** (lowest), the ping-pong index is **2.6** (highest; Delta↔Alpha reassignments total 79 in 30 days), P2 MTTR is **5.2 h** (slowest), and XLA is **61** (lowest).
 - Delta's CIs sit behind the P1 and PRB-0142.
 
@@ -85,11 +91,11 @@ export const FALLBACK = {
 
 **Service health:** availability 99.93% (target ≥ 99.90%) ✓ · SLA attainment 94.1% (≥ 95%) ✗ · experience index 71 (≥ 75) ✗ · P1 median restore 84 min (≤ 120) ✓
 
-**Major incidents:** 1 P1 (guest entry, Theme Park East). Declared in 3 min, contained in 25 min, restored in 48 min. Cause: a firewall change interacting with a known gateway weakness. PIR and 3 CAPAs are in progress.
+**Major incidents:** 3 P1s in the reporting period. In the featured guest-entry scenario, declaration took 3 min, containment 25 min and restoration 48 min. The PIR addresses a firewall change and a known gateway weakness.
 
 **Change:** success rate 95.9% (target 97%). Change-induced incidents rose to 4 a week. New control: an OT-session dependency gate in the change risk assessment.
 
-**Problems:** two fault families drive 64% of repeat incidents. 4 CAPAs are overdue by more than 30 days and have been escalated to MSP account leads.
+**Problems:** two fault families drive 64% of repeat incidents. Escalate 4 overdue CAPAs to their accountable leads.
 
 **Decisions requested:** (1) defer CHG-24817 · (2) Delta recovery plan · (3) fund the OT dependency-mapping sprint.`,
   },

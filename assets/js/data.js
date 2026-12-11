@@ -4,6 +4,7 @@
 //   a risky firmware change scheduled into Saturday-evening peak -> an MSP that is SLA-green but experience-red.
 
 export const WEEKS = ["21 Sep", "28 Sep", "05 Oct", "12 Oct", "19 Oct", "26 Oct", "02 Nov", "09 Nov", "16 Nov", "23 Nov", "30 Nov", "07 Dec"];
+export const SNAPSHOT_DATE = "2026-12-11";
 
 export const KPIS = [
   { id: "avail", label: "Critical service availability", value: 99.93, unit: "%", target: "≥ 99.90%", good: true, dir: "up",
@@ -30,6 +31,10 @@ export const VERTICALS = [
   { name: "Sports & Golf", services: [
     { name: "Event Ticketing Platform", status: "warning" }, { name: "Venue Wi-Fi & Broadcast Links", status: "good" },
     { name: "Member & Booking Systems", status: "good" } ] },
+  { name: "Gaming & Culture", services: [
+    { name: "Esports Venue Connectivity", status: "good" }, { name: "Production & Event Access", status: "warning" } ] },
+  { name: "Districts & Hospitality", services: [
+    { name: "District Connectivity", status: "good" }, { name: "Hotel & Tenant Onboarding", status: "good" } ] },
   { name: "Smart City & Public Safety", services: [
     { name: "CCTV & Video Management", status: "good" }, { name: "Parking & Mobility", status: "good" },
     { name: "Building Management (BMS)", status: "warning" }, { name: "Emergency Comms", status: "good" } ] },
@@ -41,11 +46,42 @@ export const VERTICALS = [
     { name: "Data Centre & Cloud", status: "good" }, { name: "Service Desk", status: "warning" } ] },
 ];
 
+export const CITY_CONTEXT = [
+  { domain: "Entertainment", public: "Six Flags Qiddiya City and Aquarabia", example: "Guest entry, payments and venue OT. Venue Ops owns safe fallback when digital validation fails." },
+  { domain: "Sport & motorsport", public: "Prince Mohammed bin Salman Stadium, Speed Park Track and golf", example: "Ticketing and venue connectivity. Align change windows with event calendars and venue readiness." },
+  { domain: "Gaming & culture", public: "Gaming & Esports District and PlayMaker Studios", example: "Arena connectivity and production access. Give event-impacting failures named cross-provider owners." },
+  { domain: "Mobility & districts", public: "Park and Ride, city bus, homes, hotels and retail", example: "Arrival information and tenant service requests. Route stale transit data to Mobility Ops and coordinate desk handoffs." },
+  { domain: "Shared digital operations", public: "Intelligent Command Centre and announced Google Cloud collaboration", example: "Map ICT and OT dependencies to services in the proposed CMDB. Escalate correlated alerts by business impact." },
+];
+
+export const SERVICE_LEVELS = [
+  ["Supplier SLA ≥ 95%", "Eligible, completed SLA records met ÷ eligible, completed SLA records. Use the agreed task schedule and approved pause reasons. Exclude cancelled and duplicate instances.", "Service Performance Lead · ServiceNow Task SLA by vertical, provider and priority"],
+  ["Handoff OLA ≥ 92%", "Accepted handoffs within the agreed OLA ÷ eligible handoffs. For Tier-1 Alpha/Delta handoffs, use a 30 elapsed-minute clock from assignment to acceptance.", "Resolver leads · assignment and acceptance history"],
+  ["Request fulfilment ≥ 95%", "Requests fulfilled by their catalog due time ÷ eligible fulfilled requests in the window. Use Riyadh business hours for routine requests. Track open overdue work separately.", "Citywide Service Desk · request item and SLA records by catalog item"],
+  ["Tier-1 availability ≥ 99.90%", "Available service minutes ÷ scheduled service minutes. Remove only exclusions agreed with the business owner and report the excluded time.", "Vertical service owner · end-to-end probes and approved service calendar"],
+];
+
+export const DESK = {
+  fulfilled: 184, met: 171, open: 36, overdue: 7, target: 95,
+  queues: [
+    ["Fulfil a catalog request", "RITM-55104 · 24 POS terminals for a new F&B outlet", "Gamma fulfils; Delta accepts the network task", "8 business-hour fulfilment target · 6h 10m left. Desk escalates when the dependent task misses its OLA."],
+    ["Restore an interrupted service", "INC-88213 · Guest Wi-Fi roaming, Zone C", "Alpha owns restoration and coordinates the Delta handoff", "P2 · 1h 40m to SLA. Desk keeps one resolver owner and raises a problem candidate for recurrence."],
+    ["Escalate critical impact", "INC-88302 · Guest entry at peak", "Incident Commander owns the bridge; Desk links child tickets", "P1 · escalate immediately on service impact. Use one status message for guests and field teams."],
+  ],
+};
+
+export const CONTROL_EVIDENCE = [
+  ["Information security", "SOC + change authority", "Change record links access review, separation of duties and approved exceptions. Incident drafts use redacted evidence."],
+  ["Health & safety", "Venue Ops + HSE lead", "Record crowd or OT safety exposure, approved contingency and venue acceptance. Escalate through the venue's safety procedure."],
+  ["Operational risk", "City service owner", "Log accountable acceptance, expiry and mitigating controls. Escalate overdue or out-of-tolerance risks to city leadership."],
+  ["Records management", "ITSM process owner + records lead", "Retain approvals, timestamps, executive updates, PIR and CAPA verification under the applicable access and retention policy."],
+];
+
 export const DECISIONS = [
-  { id: "D1", title: "Defer CHG-24817 (gateway firmware) out of Saturday evening peak", why: "AI change-risk 86/100: touches the CI behind 14 repeat incidents; backout untested; collides with CHG-24822.", owner: "Change Authority", due: "Today 16:00", link: "#change", severity: "critical" },
-  { id: "D2", title: "Place MSP Delta (Smart Systems & OT) on a formal service recovery plan", why: "SLA 95.8% looks green, but OLA 84.1%, ping-pong 2.6 and guest-entry XLA 58. A watermelon.", owner: "Vertical Owner + Procurement", due: "This week", link: "#performance", severity: "serious" },
-  { id: "D3", title: "Fund OT dependency mapping sprint (CMDB coverage 61%)", why: "22% of alerts still reach the bridge with no service context, which slows P1 declaration.", owner: "Head of City Ops", due: "Next steering", link: "#monitoring", severity: "warning" },
-  { id: "D4", title: "Promote 'Wi-Fi roaming drops, Zone C' to a problem record", why: "AI clustered 11 incidents across 3 weeks; no problem owner yet.", owner: "Problem Manager", due: "Tomorrow", link: "#problem", severity: "warning" },
+  { id: "D1", title: "Defer CHG-24817 (gateway firmware) out of Saturday evening peak", why: "Sample risk score 86/100. The change touches a CI behind 14 repeat incidents, lacks a tested backout and conflicts with CHG-24822.", owner: "Change Authority", due: "11 Dec · 16:00 AST", link: "#change/chg-detail", severity: "critical" },
+  { id: "D2", title: "Place MSP Delta (Smart Systems & OT) on a formal service recovery plan", why: "SLA 95.8% meets target. OLA 84.1%, 2.6 reassignments per resolved incident and guest-entry XLA 58 warrant review.", owner: "Vertical Owner + Procurement", due: "This week", link: "#performance/c-msp", severity: "serious" },
+  { id: "D3", title: "Fund OT dependency mapping sprint (CMDB coverage 61%)", why: "22% of measured alerts lack service context, which can slow impact assessment.", owner: "Head of City Ops", due: "Next steering", link: "#monitoring/c-pm", severity: "warning" },
+  { id: "D4", title: "Promote 'Wi-Fi roaming drops, Zone C' to a problem record", why: "The sample cluster groups 11 incidents across 3 weeks. A problem owner is needed.", owner: "Problem Manager", due: "12 Dec", link: "#problem/c-clusters", severity: "warning" },
 ];
 
 export const MSPS = [
@@ -105,16 +141,16 @@ export const SIM = {
   ],
   stages: [
     { t: 0, clock: "19:42", phase: "Detect", headline: "ICC correlates 212 alerts into one cluster",
-      body: "The ICC groups 212 raw alerts into a single cluster: intermittent loss of the East access gateways. The service desk logs 9 calls from gate supervisors within 4 minutes.",
+      body: "The ICC groups 212 raw alerts into a single cluster: intermittent loss of the East access gateways. The service desk opens an incident and asks Venue Ops to validate lane impact.",
       nodes: { biz: "warning", app: "good", api: "good", fw: "good", gw: "warning", ts: "warning" },
       metrics: { lanes: "10/10", queue: "~300", declared: "-" },
-      log: ["19:42 ICC alert cluster AC-5521 raised against OT gateway group East", "19:43 Service desk: 9 calls from gate supervisors, 'tickets not scanning'"] },
+      log: ["19:42 ICC alert cluster AC-5521 raised against OT gateway group East"] },
     { t: 3, clock: "19:45", phase: "Classify", headline: "Impact validated → P1 declared",
       body: "4 of 10 lanes are failing validation and the queue is growing fast at evening peak. This meets the P1 criteria: a Tier-1 service, crowd-safety exposure, and a peak window. Major incident governance is activated. It does not wait for an SLA breach.",
       nodes: { biz: "critical", app: "warning", api: "good", fw: "good", gw: "critical", ts: "serious" },
       metrics: { lanes: "6/10", queue: "~1,100", declared: "3 min" },
       roles: ["Incident Commander"],
-      log: ["19:45 P1 declared: INC-88302. Incident Commander assigned", "19:45 Executive notification policy triggered (Tier-1 + safety)"] },
+      log: ["19:43 Service desk confirms gate supervisor reports of failed scans", "19:45 P1 declared: INC-88302. Incident Commander assigned", "19:45 Executive notification policy triggered (Tier-1 + safety)"] },
     { t: 6, clock: "19:48", phase: "Mobilise", headline: "Bridge open, MSPs mobilised, first executive update out",
       body: "The bridge is open with Delta (OT), Alpha (network) and Gamma (applications). Roles are named: Tech Lead (Delta), Comms Lead, Scribe, and Venue Ops liaison. The first executive update goes out on a 15-minute cadence.",
       nodes: { biz: "critical", app: "warning", api: "good", fw: "warning", gw: "critical", ts: "serious" },
@@ -155,34 +191,76 @@ export const SIM = {
       metrics: { lanes: "5/10 + manual", queue: "~600", declared: "3 min" },
       roles: ["Incident Commander", "Tech Lead · Delta", "Comms Lead", "Scribe", "Venue Ops Liaison", "Workstream · Network (Alpha)", "Emergency CAB"],
       log: ["20:17 Decision point logged: recovery path"] },
+    { t: 36, clock: "20:18", phase: "Update", headline: "City leadership receives the recovery decision",
+      body: "Manual validation continues while approval for the emergency rollback is requested. Engineering will verify session stability and Venue Ops will validate ticket scans before normal entry resumes.",
+      nodes: { biz: "serious", app: "warning", api: "good", fw: "serious", gw: "serious", ts: "warning" },
+      metrics: { lanes: "5/10 + manual", queue: "~600", declared: "3 min" },
+      roles: ["Incident Commander", "Tech Lead · Delta", "Comms Lead", "Scribe", "Venue Ops Liaison", "Workstream · Network (Alpha)", "Emergency CAB"],
+      update: "u3", log: ["20:18 Interim executive update sent; ECAB approval requested"] },
     { t: 48, clock: "20:30", phase: "Restore", headline: "Service restored; end-to-end test with Venue Ops",
       body: "All 10 lanes are validating. The end-to-end test passes for 50 consecutive scans, including annual passes and e-tickets. The contingency is stood down in steps.",
       nodes: { biz: "good", app: "good", api: "good", fw: "good", gw: "good", ts: "good" },
       metrics: { lanes: "10/10", queue: "~150", declared: "3 min" },
       roles: ["Incident Commander", "Tech Lead · Delta", "Comms Lead", "Scribe", "Venue Ops Liaison", "Workstream · Network (Alpha)"],
-      update: "u3",
+      update: "u4",
       log: ["20:24 CHG-24790 rolled back (emergency change ECHG-0311)", "20:30 E2E verification passed; Venue Ops accepts restoration"] },
     { t: 60, clock: "20:42", phase: "Learn", headline: "Stand-down. The problem record takes over",
       body: "Time to declare: 3 minutes. Time to contain: 25 minutes. Time to restore: 48 minutes. A PIR is booked within 3 business days. PRB-0142 now has a confirmed contributing cause. CAPAs are raised for a change-gate rule (OT session dependencies), a gateway firmware fix and a CMDB relationship gap.",
       nodes: { biz: "good", app: "good", api: "good", fw: "good", gw: "good", ts: "good" },
       metrics: { lanes: "10/10", queue: "normal", declared: "3 min" },
       roles: ["Incident Commander", "Problem Manager"],
-      update: "u4",
-      log: ["20:42 Stand-down; INC-88302 resolved", "20:44 PRB-0142 updated; 3 CAPAs created; PIR scheduled"] },
+      update: "u5",
+      log: ["20:42 Bridge stood down; enhanced monitoring continues to 21:00", "20:42 PRB-0142 updated; 3 CAPAs created; PIR scheduled"] },
   ],
   updates: {
     u1: { n: 1, time: "19:48", impact: "Guest entry is degraded at Theme Park East: 4 of 10 gate lanes are failing ticket validation during evening peak. Queues are growing. There is no safety incident.", status: "P1 declared at 19:45. The bridge is active with the OT, network and application providers. Cause not yet confirmed.", plan: "Run three diagnostic lines in parallel. Prepare the venue-approved manual validation contingency.", decision: "None yet. A contingency activation decision may be needed by 20:00.", next: "20:03" },
-    u2: { n: 2, time: "20:03", impact: "Contained. Manual validation is active on the 5 affected lanes and the queue is reducing. Guests are still being admitted.", status: "Probable cause: last night's firewall timeout change (CHG-24790) is interacting with the gateways. Evidence is being confirmed.", plan: "Prepare an emergency rollback of CHG-24790 with a tested backout. Target decision by 20:17.", decision: "Approve keeping the contingency until restoration is verified.", next: "20:18" },
-    u3: { n: 3, time: "20:30", impact: "Restored. All 10 lanes are validating normally and the queue is returning to normal.", status: "Emergency rollback completed at 20:24. The end-to-end test passed and Venue Ops accepted.", plan: "Step down the contingency, then hold 30 minutes of heightened monitoring.", decision: "None.", next: "20:45 (final)" },
-    u4: { n: 4, time: "20:42", impact: "Resolved. Total guest-facing degradation was 45 minutes, with no safety impact.", status: "Root cause linked to CHG-24790 plus known gateway weakness PRB-0142.", plan: "PIR within 3 business days. CAPAs raised for change gating, gateway firmware and CMDB mapping.", decision: "Endorse a temporary freeze on OT-path network changes during operating hours until the CAPAs close.", next: "PIR summary to leadership" },
+    u2: { n: 2, time: "20:03", impact: "Manual validation is active on the 5 affected lanes. Venue Ops is checking whether queue growth has stopped.", status: "Probable cause: last night's firewall timeout change (CHG-24790) interacting with the gateways. Evidence is being confirmed.", plan: "Prepare an emergency rollback of CHG-24790 with a tested backout. Target decision by 20:17.", decision: "Keep the contingency until restoration is verified.", next: "20:18" },
+    u3: { n: 3, time: "20:18", impact: "The queue is falling under manual validation. Five lanes are validating normally.", status: "Gateways drop sessions at the timeout configured in CHG-24790. An emergency rollback has been proposed.", plan: "Revert the timeout after approval, monitor session stability and verify ticket scans with Venue Ops.", decision: "Emergency change authority approval requested.", next: "20:33 or on restoration" },
+    u4: { n: 4, time: "20:30", impact: "Restored. All 10 lanes are validating normally and the queue is returning to normal.", status: "Emergency rollback completed at 20:24. The end-to-end test passed and Venue Ops accepted.", plan: "Step down the contingency and monitor until 21:00.", decision: "None.", next: "20:45 or on bridge stand-down" },
+    u5: { n: 5, time: "20:42", impact: "Normal entry restored after 48 minutes from detection. No safety incident was reported in this scenario.", status: "Bridge stood down; enhanced monitoring continues until 21:00.", plan: "PIR within 3 business days. CAPAs raised for change gating, gateway firmware and CMDB mapping.", decision: "Endorse a temporary freeze on OT-path network changes during operating hours until the CAPAs close.", next: "21:00 handover; PIR summary to leadership" },
   },
 };
 
 // ---------- Change & release ----------
 export const FREEZES = [
-  { label: "Standing peak freeze: Fri & Sat 16:00-24:00", type: "weekly" },
+  { label: "Standing peak freeze: Fri & Sat 16:00–24:00 on guest-facing paths", type: "weekly", days: [5, 6], starts: "16:00", ends: "24:00" },
   { label: "New Year's Eve event freeze: 29 Dec - 01 Jan", from: "2026-12-29", to: "2027-01-01", type: "event" },
 ];
+
+const WINDOWS = {
+  "CHG-24817": ["18:00", "21:30", true, ["Edge Firewall Cluster", "OT Access Gateways"]],
+  "CHG-24822": ["23:00", "23:45", true, ["Edge Firewall Cluster", "Zone B Core Switch"]],
+  "CHG-24830": ["03:00", "05:30", true, ["POS", "Payment Gateway"]],
+  "CHG-24835": ["01:00", "02:00", false, ["DC2 Storage"]],
+  "CHG-24841": ["10:00", "10:20", false, ["SOC Detection"]],
+  "CHG-24844": ["02:00", "03:00", true, ["Zone C Wi-Fi"]],
+  "CHG-24850": ["22:00", "23:30", false, ["ERP"]],
+  "CHG-24858": ["10:00", "11:00", true, ["Parking LPR"]],
+};
+
+export function calendarFlags(date) {
+  const [weekly, event] = FREEZES;
+  return {
+    peak: weekly.days.includes(new Date(`${date}T00:00:00Z`).getUTCDay()),
+    event: date >= event.from && date <= event.to,
+  };
+}
+
+export function changeWindow(change) {
+  const [start, end, guestFacing, dependencies] = WINDOWS[change.id];
+  const day = calendarFlags(change.date);
+  const peakFreeze = day.peak && guestFacing && end > FREEZES[0].starts && start < FREEZES[0].ends;
+  const timestamp = (date, time) => Date.parse(`${date}T${time}:00+03:00`);
+  const buffer = 2 * 60 * 60 * 1000;
+  const collisions = CHANGES.filter(other => {
+    if (other.id === change.id) return false;
+    const [otherStart, otherEnd, , otherDependencies] = WINDOWS[other.id];
+    return dependencies.some(ci => otherDependencies.includes(ci)) &&
+      timestamp(change.date, start) < timestamp(other.date, otherEnd) + buffer &&
+      timestamp(other.date, otherStart) < timestamp(change.date, end) + buffer;
+  }).map(other => other.id);
+  return { start, end, dependencies, peakFreeze, eventFreeze: day.event, collisions };
+}
 
 export const CHANGES = [
   { id: "CHG-24817", title: "Access gateway firmware 4.2.1 (East + West)", msp: "Delta", type: "Normal", when: "Sat 12 Dec 18:00", date: "2026-12-12", risk: 86,
@@ -229,11 +307,11 @@ export const CHANGE_TREND = {
 export const CLUSTERS = [
   { id: "PRB-0142", title: "OT access gateways drop sessions under peak load", incidents: 14, days: 60, services: ["Guest Entry & Access"], msps: ["Delta", "Alpha"], conf: 0.93, state: "Problem · RCA confirmed",
     hypothesis: "Gateway firmware session table is undersized. Firewall timeout changes amplify it at peak.", recordExists: true },
-  { id: "CAND-07", title: "Wi-Fi roaming drops, Zone C during events", incidents: 11, days: 21, services: ["Guest Wi-Fi", "Cashless Payments & POS"], msps: ["Alpha"], conf: 0.86, state: "Candidate · no owner",
+  { id: "CAND-07", problemId: "PRB-0143", owner: "MSP Alpha", title: "Wi-Fi roaming drops, Zone C during events", incidents: 11, days: 21, services: ["Guest Wi-Fi", "Cashless Payments & POS"], msps: ["Alpha"], conf: 0.86, state: "Candidate · no owner",
     hypothesis: "Controller roaming thresholds were tuned for office density, not event crowds.", recordExists: false },
-  { id: "CAND-08", title: "Payment latency after 21:00", incidents: 9, days: 30, services: ["Cashless Payments & POS"], msps: ["Gamma", "3rd-party PSP"], conf: 0.79, state: "Candidate",
+  { id: "CAND-08", problemId: "PRB-0144", owner: "MSP Gamma", title: "Payment latency after 21:00", incidents: 9, days: 30, services: ["Cashless Payments & POS"], msps: ["Gamma", "3rd-party PSP"], conf: 0.79, state: "Candidate",
     hypothesis: "A nightly settlement batch overlaps with the evening peak at the payment service provider.", recordExists: false },
-  { id: "CAND-09", title: "BMS sensor feed gaps after nightly backup", incidents: 6, days: 30, services: ["Building Management (BMS)"], msps: ["Delta", "Beta"], conf: 0.72, state: "Candidate",
+  { id: "CAND-09", problemId: "PRB-0145", owner: "MSP Delta", title: "BMS sensor feed gaps after nightly backup", incidents: 6, days: 30, services: ["Building Management (BMS)"], msps: ["Delta", "Beta"], conf: 0.72, state: "Candidate",
     hypothesis: "The backup window saturates the OT DMZ link, and the feed buffer is too short.", recordExists: false },
   { id: "KE-0219", title: "Password reset surge after policy change", incidents: 23, days: 14, services: ["Identity & SSO"], msps: ["Zeta"], conf: 0.66, state: "Known error · workaround",
     hypothesis: "The policy change was not communicated. A self-service guide fixes most cases.", recordExists: true },
@@ -252,7 +330,11 @@ export const CAPAS = [
 ];
 
 export const REPEAT_TREND = [6, 5, 7, 6, 8, 7, 9, 8, 10, 9, 12, 11];
-export const CAPA_AGING = [ { b: "0-15 d", n: 3 }, { b: "16-30 d", n: 0 }, { b: "31-60 d", n: 2 }, { b: "> 60 d", n: 2 } ];
+export const OVERDUE_CAPAS = CAPAS.filter(c => c.status === "Overdue").length;
+const ageBands = [[0, 15, "0–15 d"], [16, 30, "16–30 d"], [31, 60, "31–60 d"], [61, Infinity, "> 60 d"]];
+export const CAPA_AGING = ageBands.map(([min, max, b]) => ({
+  b, n: CAPAS.filter(c => c.status !== "Closed" && c.age >= min && c.age <= max).length,
+}));
 
 // ---------- Signal to incident ----------
 export const FUNNEL = [
@@ -272,31 +354,34 @@ export const SIGNAL_KPIS = [
 
 export const PRIORITY_MATRIX = [
   { p: "P1 · Critical", impact: "Tier-1 service unavailable, or a safety or crowd exposure", gov: "Immediate command, bridge in 5 min, exec update every 15 min" },
-  { p: "P2 · High", impact: "Material degradation or multiple sites", gov: "Urgent cross-MSP escalation, update every 30 min" },
-  { p: "P3 · Medium", impact: "Localised, workaround exists", gov: "Assigned queue, standard SLA" },
-  { p: "P4 · Low", impact: "Minor issue", gov: "Normal workflow" },
+  { p: "P2 · High", impact: "Material degradation or immediate local disruption", gov: "Name a lead resolver, coordinate relevant MSPs and update every 30 minutes" },
+  { p: "P3 · Medium", impact: "Degradation with lower urgency or a local workaround", gov: "Assign the service resolver and track the standard SLA" },
+  { p: "P4 · Low", impact: "Minor issue with low urgency", gov: "Use the standard desk workflow" },
 ];
 
-export const JD_MAP = [
-  { jd: "SLA definition, monitoring & reporting across verticals and MSPs", where: "Service Performance", link: "#performance" },
-  { jd: "Govern service quality with controls that reduce disruption", where: "Overview · Decisions", link: "#overview" },
-  { jd: "Major incident command & cross-vendor coordination", where: "Major Incident simulation", link: "#incident" },
-  { jd: "Concise executive updates: decisions required, recovery plans", where: "Major Incident · Exec updates", link: "#incident" },
-  { jd: "Escalation of infrastructure alerts & anomalies", where: "Signal → Incident", link: "#monitoring" },
-  { jd: "Classify high-priority incidents by service impact", where: "Signal → Incident · Priority", link: "#monitoring" },
-  { jd: "Controlled change: assess, approve, implement", where: "Change & Release", link: "#change" },
-  { jd: "Align change schedules & release windows", where: "Change & Release · Calendar", link: "#change" },
-  { jd: "RCA, post-incident reviews, CAPA to closure", where: "Problem & CAPA", link: "#problem" },
-  { jd: "Use performance data to target recurring issues", where: "Problem & CAPA · AI clusters", link: "#problem" },
-  { jd: "Report to leadership on health, MI, change risk, problems", where: "AI Copilot · Leadership brief", link: "#copilot" },
-  { jd: "ServiceNow ITSM, CMDB & Performance Analytics", where: "Operating Model · Architecture", link: "#model" },
-  { jd: "Smart city / OT dependencies", where: "Incident dependency map · CMDB", link: "#incident" },
+export const CONTROL_INDEX = [
+  { area: "SLA definition, monitoring & reporting across verticals and MSPs", where: "SLA & OLA measurement", link: "#performance/c-sla-def" },
+  { area: "Shared service desk, service requests & service quality", where: "Citywide service desk", link: "#performance/c-desk" },
+  { area: "MSP governance and corrective service plans", where: "MSP scorecard", link: "#performance/c-msp" },
+  { area: "Major incident command & cross-vendor coordination", where: "Major Incident simulation", link: "#incident" },
+  { area: "Business impact, recovery, decisions and next update for city leadership", where: "Executive update", link: "#incident/c-exec" },
+  { area: "Translate technical evidence for operational and executive audiences", where: "Technical bridge handover", link: "#incident/c-bridge" },
+  { area: "Escalation of infrastructure alerts & anomalies", where: "Signal → Incident", link: "#monitoring" },
+  { area: "Classify high-priority incidents by service impact", where: "Priority & activation matrix", link: "#monitoring/c-pm" },
+  { area: "Control assessment, approval, rollout and backout", where: "Change gates & release readiness", link: "#change/chg-detail" },
+  { area: "Align change schedules & release windows", where: "Change calendar", link: "#change/c-cal" },
+  { area: "RCA, post-incident reviews, CAPA to closure", where: "PIR and corrective actions", link: "#problem/c-pir" },
+  { area: "Use performance data to target recurring issues", where: "Recurring fault families", link: "#problem/c-clusters" },
+  { area: "Report to leadership on health, major incidents, change risk and problems", where: "Leadership brief", link: "#overview/c-brief" },
+  { area: "ServiceNow ITSM, CMDB & Performance Analytics", where: "Reference architecture", link: "#model/c-arch" },
+  { area: "Smart city / OT dependencies", where: "Incident dependency map", link: "#incident/c-deps" },
+  { area: "Security, health & safety, risk and records management", where: "Governance control evidence", link: "#model/c-controls" },
 ];
 
 // Compact snapshot handed to the AI as its only source of truth.
 export function snapshot() {
   return {
-    note: "Synthetic illustrative data for a citywide service governance cockpit. Week of 07 Dec.",
+    note: `Synthetic data as of ${SNAPSHOT_DATE}. The P1 walkthrough illustrates the reference response. Public context names destinations and announced capabilities only.`,
     kpis: KPIS.map(k => ({ kpi: k.label, value: k.value + k.unit, target: k.target, onTarget: k.good, last12w: k.trend })),
     serviceHealth: VERTICALS.map(v => ({ vertical: v.name, notGood: v.services.filter(s => s.status !== "good").map(s => `${s.name}:${s.status}`) })),
     decisionsRequired: DECISIONS.map(d => ({ title: d.title, why: d.why, owner: d.owner, due: d.due })),
@@ -304,9 +389,13 @@ export function snapshot() {
     watermelon: WATERMELON.map(w => ({ service: w.service, supplierSlaPct: w.sla, experienceXla: w.xla })),
     topHandoffs: "Delta→Alpha 41, Alpha→Delta 38, Zeta→Gamma 29, Zeta→Alpha 22, Gamma→Beta 17 (30 days)",
     breachRisk24h: BREACH_RISK.map(b => ({ ref: b.ref, title: b.title, msp: b.msp, probability: b.prob, timeLeft: b.left, drivers: b.drivers })),
+    desk: DESK,
+    serviceLevelDefinitions: SERVICE_LEVELS,
+    cityContext: CITY_CONTEXT,
+    governanceControls: CONTROL_EVIDENCE,
     lastMajorIncident: "INC-88302 P1 guest entry degraded at Theme Park East (scenario). Declared in 3 min, contained in 25 min, restored in 48 min. Cause: firewall timeout change CHG-24790 interacting with known gateway weakness PRB-0142.",
     freezes: FREEZES.map(f => f.label),
-    upcomingChanges: CHANGES.map(c => ({ id: c.id, title: c.title, msp: c.msp, when: c.when, riskScore: c.risk, drivers: c.drivers, recommendation: c.rec })),
+    upcomingChanges: CHANGES.map(c => ({ id: c.id, title: c.title, msp: c.msp, when: c.when, window: changeWindow(c), riskScore: c.risk, drivers: c.drivers, recommendation: c.rec })),
     changeSuccessLast12w: CHANGE_TREND.success, changeInducedIncidentsLast12w: CHANGE_TREND.induced,
     problemClusters: CLUSTERS.map(c => ({ id: c.id, title: c.title, incidents: c.incidents, windowDays: c.days, msps: c.msps, state: c.state, hypothesis: c.hypothesis })),
     capas: CAPAS.map(c => ({ id: c.id, action: c.action, owner: c.owner, due: c.due, status: c.status, effectiveness: c.eff })),

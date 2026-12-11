@@ -3,10 +3,10 @@
 <head>
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
-<title>Service Governance Cockpit · Sultan Albuqami</title>
-<meta name="description" content="An interactive concept for citywide service performance, major incident command, change risk and problem management, with AI assistance. Synthetic data.">
-<meta property="og:title" content="Citywide Service Governance Cockpit: a working concept by Sultan Albuqami">
-<meta property="og:description" content="Service performance across MSPs, major incident command, change risk and problem management, with AI. Synthetic data.">
+<title>Citywide Service Governance Cockpit</title>
+<meta name="description" content="Monitor service health across a multi-venue city, govern supplier performance, coordinate major incidents and assess release risk. Runs on synthetic data.">
+<meta property="og:title" content="Citywide Service Governance Cockpit">
+<meta property="og:description" content="City service health, supplier performance, incident command and release assurance. Runs on synthetic data.">
 <meta name="robots" content="noindex">
 <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 32 32'%3E%3Crect width='32' height='32' rx='8' fill='%23191b20'/%3E%3Cpath d='M7 21l6-6 4 4 8-9' stroke='%23338ced' stroke-width='3' fill='none' stroke-linecap='round' stroke-linejoin='round'/%3E%3C/svg%3E">
 <link rel="stylesheet" href="assets/css/styles.css">
@@ -16,25 +16,24 @@
 <header class="topbar">
   <div class="brand">
     <svg viewBox="0 0 32 32" width="30" height="30" aria-hidden="true"><rect width="32" height="32" rx="8" fill="#22252c"/><path d="M7 21l6-6 4 4 8-9" stroke="#338ced" stroke-width="3" fill="none" stroke-linecap="round" stroke-linejoin="round"/></svg>
-    <div><div class="bname">Citywide Service Governance Cockpit</div>
-    <div class="bsub">A working concept for <b>Senior Manager, Performance, Service Ops &amp; Change</b> · by Sultan Albuqami</div></div>
+    <div class="bname">Citywide Service Governance Cockpit</div>
   </div>
   <div class="tright">
     <span class="badge synth" title="All figures are synthetic and illustrative">Synthetic data</span>
     <span class="badge off" id="aiBadge">AI</span>
-    <button class="primary" id="tourBtn">▶ 3-minute tour</button>
+    <button class="primary" id="tourBtn">Guided tour</button>
   </div>
 </header>
 <nav class="nav" id="nav" aria-label="Modules"></nav>
-<main id="view" tabindex="-1"></main>
-<aside class="tour" id="tour" hidden aria-live="polite">
+<aside class="tour" id="tour" hidden aria-label="Guided tour">
   <div class="thead"><span class="tstep"></span><button class="ghost small" data-t="close" aria-label="Close tour">✕</button></div>
-  <div class="ttitle"></div><p class="tbody"></p>
+  <div aria-live="polite" aria-atomic="true"><h2 class="ttitle"></h2><p class="tbody"></p></div>
   <div class="tnav"><button class="ghost" data-t="prev">← Back</button><button class="primary" data-t="next">Next →</button></div>
 </aside>
+<main id="view" tabindex="-1"></main>
 <div id="tip" class="tip" role="tooltip"></div>
 <footer class="foot">
-  <p>Interview concept prepared by <b>Sultan Albuqami</b>. All data, providers, incidents and changes are <b>synthetic and illustrative</b>. They are not Qiddiya data, and this site is not affiliated with or endorsed by QIC. Public sources are listed on the Operating Model page.</p>
+  <p>Independent project by <b>Sultan Albuqami</b>. Operational data, incidents, providers and changes are synthetic. <a href="#model/c-src">Public sources</a></p>
 </footer>
 <script type="module" src="assets/js/app.js"></script>
 </body>

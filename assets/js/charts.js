@@ -7,17 +7,47 @@ const el = (tag, attrs = {}, parent) => {
   return n;
 };
 const tip = () => document.getElementById("tip");
+const redraw = new WeakMap();
+
+function responsiveChart(draw) {
+  return (host, options) => {
+    const update = () => draw(host, options);
+    redraw.set(host, update);
+    update();
+  };
+}
+
+export function watchCharts(root) {
+  const widths = new WeakMap();
+  const observer = new ResizeObserver(entries => {
+    for (const { target, contentRect } of entries) {
+      const width = Math.round(contentRect.width);
+      if (width && width !== widths.get(target)) {
+        widths.set(target, width);
+        if (!target.contains(document.activeElement)) redraw.get(target)?.();
+      }
+    }
+  });
+  root.querySelectorAll(".viz").forEach(host => {
+    widths.set(host, host.clientWidth);
+    observer.observe(host);
+  });
+  return () => observer.disconnect();
+}
 export function showTip(html, x, y) {
   const t = tip(); t.innerHTML = html; t.style.opacity = "1";
   const r = t.getBoundingClientRect();
   let left = x + 14, top = y + 14;
   if (left + r.width > window.innerWidth - 8) left = x - r.width - 14;
   if (top + r.height > window.innerHeight - 8) top = y - r.height - 14;
-  t.style.left = left + "px"; t.style.top = top + "px";
+  t.style.left = Math.max(8, left) + "px"; t.style.top = Math.max(8, top) + "px";
 }
 export function hideTip() { tip().style.opacity = "0"; }
 const focusTip = (node, html) => {
   node.setAttribute("tabindex", "0");
+  const label = document.createElement("div");
+  label.innerHTML = html.replaceAll("<br>", ", ");
+  node.setAttribute("aria-label", label.textContent);
   node.addEventListener("focus", () => { const b = node.getBoundingClientRect(); showTip(html, b.right, b.top); });
   node.addEventListener("blur", hideTip);
 };
@@ -51,13 +81,14 @@ export function sparkline(host, values, { color = "var(--s1)", height = 34 } = {
 }
 
 // Line chart with crosshair tooltip and optional target reference line.
-export function lineChart(host, { labels, values, min, max, ticks = 4, fmt = v => v, target, targetLabel, height = 220, name = "Value", color = "var(--s1)" }) {
+export const lineChart = responsiveChart(function drawLine(host, { labels, values, min, max, ticks = 4, fmt = v => v, target, targetLabel, height = 220, name = "Value", color = "var(--s1)" }) {
   const f = frame(host, height, { l: 44, r: 16, t: 14, b: 28 });
   const { svg } = f;
   yGrid(svg, f, min, max, ticks, fmt);
   const xs = i => f.x0 + i * (f.x1 - f.x0) / (labels.length - 1);
   const ys = v => f.y1 - (v - min) / (max - min) * (f.y1 - f.y0);
-  labels.forEach((l, i) => { if ((labels.length - 1 - i) % 2 === 0) { const t = el("text", { x: xs(i), y: f.y1 + 18, class: "tick", "text-anchor": "middle" }, svg); t.textContent = l; } });
+  const labelEvery = f.w < 420 ? 3 : 2;
+  labels.forEach((l, i) => { if ((labels.length - 1 - i) % labelEvery === 0) { const t = el("text", { x: xs(i), y: f.y1 + 18, class: "tick", "text-anchor": "middle" }, svg); t.textContent = l; } });
   if (target != null) {
     el("line", { x1: f.x0, x2: f.x1, y1: ys(target), y2: ys(target), class: "ref" }, svg);
     const t = el("text", { x: f.x1, y: ys(target) - 6, class: "reflabel", "text-anchor": "end" }, svg); t.textContent = targetLabel || `Target ${fmt(target)}`;
@@ -80,10 +111,10 @@ export function lineChart(host, { labels, values, min, max, ticks = 4, fmt = v =
   };
   hit.addEventListener("mousemove", move);
   hit.addEventListener("mouseleave", () => { cross.setAttribute("opacity", 0); dot.setAttribute("opacity", 0); hideTip(); });
-}
+});
 
 // Vertical bars (single series).
-export function barChart(host, { labels, values, max, ticks = 4, fmt = v => v, height = 200, name = "Value", color = "var(--s1)", labelEvery = 2 }) {
+export const barChart = responsiveChart(function drawBars(host, { labels, values, max, ticks = 4, fmt = v => v, height = 200, name = "Value", color = "var(--s1)", labelEvery = 2 }) {
   const f = frame(host, height, { l: 36, r: 12, t: 14, b: 28 });
   const { svg } = f;
   yGrid(svg, f, 0, max, ticks, fmt);
@@ -96,20 +127,20 @@ export function barChart(host, { labels, values, max, ticks = 4, fmt = v => v, h
     const html = `<b>${labels[i]}</b><br>${name}: <b>${fmt(v)}</b>`;
     g.addEventListener("mousemove", e => showTip(html, e.clientX, e.clientY));
     g.addEventListener("mouseleave", hideTip); focusTip(g, html);
-    if ((n - 1 - i) % labelEvery === 0) { const t = el("text", { x: x + bw / 2, y: f.y1 + 18, class: "tick", "text-anchor": "middle" }, svg); t.textContent = labels[i]; }
+    if ((n - 1 - i) % (f.w < 420 ? Math.max(3, labelEvery) : labelEvery) === 0) { const t = el("text", { x: x + bw / 2, y: f.y1 + 18, class: "tick", "text-anchor": "middle" }, svg); t.textContent = labels[i]; }
   });
   const li = n - 1, lx = f.x0 + li * slot + slot / 2, ly = f.y1 - values[li] / max * (f.y1 - f.y0);
   const t = el("text", { x: lx, y: ly - 6, class: "dlabel", "text-anchor": "middle" }, svg); t.textContent = fmt(values[li]);
-}
+});
 function roundTop(x, y, w, h, r) {
   r = Math.min(r, h);
   return `M${x},${y + h} L${x},${y + r} Q${x},${y} ${x + r},${y} L${x + w - r},${y} Q${x + w},${y} ${x + w},${y + r} L${x + w},${y + h} Z`;
 }
 
 // Horizontal bars (ordinal ramp allowed), with value labels outside the bar end.
-export function hBars(host, { rows, fmt = v => v, colors, height, scale = "linear", name = "Value" }) {
+export const hBars = responsiveChart(function drawHorizontalBars(host, { rows, fmt = v => v, colors, height, scale = "linear", name = "Value" }) {
   const rowH = 34; height = height || rows.length * rowH + 12;
-  const f = frame(host, height, { l: 150, r: 70, t: 6, b: 6 });
+  const f = frame(host, height, { l: 126, r: 64, t: 6, b: 6 });
   const { svg } = f;
   const vals = rows.map(r => r.n);
   const tr = scale === "log" ? v => Math.log10(Math.max(1, v)) : v => v;
@@ -126,20 +157,20 @@ export function hBars(host, { rows, fmt = v => v, colors, height, scale = "linea
     g.addEventListener("mousemove", e => showTip(html, e.clientX, e.clientY));
     g.addEventListener("mouseleave", hideTip); focusTip(g, html);
   });
-}
+});
 function roundRight(x, y, w, h, r) {
   r = Math.min(r, w, h / 2);
   return `M${x},${y} L${x + w - r},${y} Q${x + w},${y} ${x + w},${y + r} L${x + w},${y + h - r} Q${x + w},${y + h} ${x + w - r},${y + h} L${x},${y + h} Z`;
 }
 
 // Watermelon quadrant: x = supplier SLA %, y = experience index. Shaded "green SLA, red experience" zone.
-export function watermelon(host, { points, xMin = 90, xMax = 100, yMin = 50, yMax = 95, xT = 95, yT = 65 }) {
+export const watermelon = responsiveChart(function drawScatter(host, { points, xMin = 90, xMax = 100, yMin = 50, yMax = 95, xT = 95, yT = 65 }) {
   const f = frame(host, 300, { l: 58, r: 20, t: 16, b: 40 });
   const { svg } = f;
   const xs = v => f.x0 + (v - xMin) / (xMax - xMin) * (f.x1 - f.x0);
   const ys = v => f.y1 - (v - yMin) / (yMax - yMin) * (f.y1 - f.y0);
   el("rect", { x: xs(xT), y: ys(yT), width: f.x1 - xs(xT), height: f.y1 - ys(yT), class: "zone" }, svg);
-  const zl = el("text", { x: f.x1 - 6, y: f.y1 - 8, class: "zonelabel", "text-anchor": "end" }, svg); zl.textContent = "Watermelon zone: SLA green, experience red";
+  const zl = el("text", { x: f.x1 - 6, y: f.y1 - 8, class: "zonelabel", "text-anchor": "end" }, svg); zl.textContent = f.w < 460 ? "Watermelon zone" : "Watermelon zone: SLA green, experience red";
   for (let v = yMin; v <= yMax; v += 15) {
     el("line", { x1: f.x0, x2: f.x1, y1: ys(v), y2: ys(v), class: v === yMin ? "axis" : "grid" }, svg);
     const t = el("text", { x: f.x0 - 6, y: ys(v) + 4, class: "tick", "text-anchor": "end" }, svg); t.textContent = v;
@@ -156,12 +187,14 @@ export function watermelon(host, { points, xMin = 90, xMax = 100, yMin = 50, yMa
     const g = el("g", { class: "mark" }, svg);
     el("circle", { cx: xs(p.sla), cy: ys(p.xla), r: 14, fill: "transparent" }, g);
     el("circle", { cx: xs(p.sla), cy: ys(p.xla), r: melon ? 7 : 5, fill: melon ? "var(--critical)" : "var(--s1)", stroke: "var(--surface)", "stroke-width": 2 }, g);
-    const t = el("text", { x: xs(p.sla) + p.dx, y: ys(p.xla) + p.dy, class: melon ? "dlabel strong" : "dlabel", "text-anchor": p.anchor }, svg); t.textContent = p.service;
+    if (f.w >= 460) {
+      const t = el("text", { x: xs(p.sla) + p.dx, y: ys(p.xla) + p.dy, class: melon ? "dlabel strong" : "dlabel", "text-anchor": p.anchor }, svg); t.textContent = p.service;
+    }
     const html = `<b>${p.service}</b><br>Supplier SLA: <b>${p.sla}%</b><br>Experience index: <b>${p.xla}</b>${melon ? "<br><span class='crit'>▲ Watermelon: green contract, red outcome</span>" : ""}`;
     g.addEventListener("mousemove", e => showTip(html, e.clientX, e.clientY));
     g.addEventListener("mouseleave", hideTip); focusTip(g, html);
   });
-}
+});
 
 // Handoff heatmap (sequential single hue; low values recede into the dark surface).
 export function heatmap(host, { order, short, m }) {
@@ -190,5 +223,5 @@ export function heatmap(host, { order, short, m }) {
 
 // Table twin for any chart card.
 export function tableHTML(cols, rows) {
-  return `<table class="tbl"><thead><tr>${cols.map(c => `<th>${c}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map(c => `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table>`;
+  return `<div class="tblscroll"><table class="tbl"><thead><tr>${cols.map(c => `<th scope="col">${c}</th>`).join("")}</tr></thead><tbody>${rows.map(r => `<tr>${r.map((c, i) => i === 0 ? `<th scope="row">${c}</th>` : `<td>${c}</td>`).join("")}</tr>`).join("")}</tbody></table></div>`;
 }
